@@ -91,84 +91,82 @@ export default function BrowseTasks() {
   };
 
   return (
-    <div className="flex">
+    <Collapsible open={showFilters} onOpenChange={setShowFilters} className="flex">
       {/* Filters Sidebar */}
-      <Collapsible open={showFilters} onOpenChange={setShowFilters}>
-        <CollapsibleContent className="w-64 shrink-0 border-r border-border p-4 space-y-6">
-          <div>
-            <h3 className="font-semibold text-foreground mb-4">Filters</h3>
-            
-            {/* Price Range */}
-            <div className="space-y-3">
-              <Label className="text-sm font-medium">Price Range</Label>
-              <Slider
-                value={priceRange}
-                onValueChange={setPriceRange}
-                min={0}
-                max={5000}
-                step={50}
-                className="py-2"
-              />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>${priceRange[0]}</span>
-                <span>${priceRange[1]}</span>
-              </div>
+      <CollapsibleContent className="w-64 shrink-0 border-r border-border p-4 space-y-6">
+        <div>
+          <h3 className="font-semibold text-foreground mb-4">Filters</h3>
+          
+          {/* Price Range */}
+          <div className="space-y-3">
+            <Label className="text-sm font-medium">Price Range</Label>
+            <Slider
+              value={priceRange}
+              onValueChange={setPriceRange}
+              min={0}
+              max={5000}
+              step={50}
+              className="py-2"
+            />
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>${priceRange[0]}</span>
+              <span>${priceRange[1]}</span>
             </div>
           </div>
+        </div>
 
-          {/* Categories */}
-          <div className="space-y-3">
-            <Label className="text-sm font-medium">Categories</Label>
-            {categories.map((category) => (
-              <div key={category} className="flex items-center space-x-2">
-                <Checkbox
-                  id={category}
-                  checked={selectedCategories.includes(category)}
-                  onCheckedChange={() => toggleCategory(category)}
-                />
-                <Label htmlFor={category} className="text-sm font-normal cursor-pointer">
-                  {category}
-                </Label>
-              </div>
+        {/* Categories */}
+        <div className="space-y-3">
+          <Label className="text-sm font-medium">Categories</Label>
+          {categories.map((category) => (
+            <div key={category} className="flex items-center space-x-2">
+              <Checkbox
+                id={category}
+                checked={selectedCategories.includes(category)}
+                onCheckedChange={() => toggleCategory(category)}
+              />
+              <Label htmlFor={category} className="text-sm font-normal cursor-pointer">
+                {category}
+              </Label>
+            </div>
+          ))}
+        </div>
+
+        {/* Work Mode */}
+        <div className="space-y-3">
+          <Label className="text-sm font-medium">Work Mode</Label>
+          <div className="space-y-2">
+            {(['all', 'online', 'in_person', 'hybrid'] as const).map((mode) => (
+              <Button
+                key={mode}
+                variant={selectedWorkMode === mode ? "default" : "ghost"}
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => setSelectedWorkMode(mode)}
+              >
+                {mode === 'all' && 'All Types'}
+                {mode === 'online' && 'Online Only'}
+                {mode === 'in_person' && 'In-Person'}
+                {mode === 'hybrid' && 'Hybrid'}
+              </Button>
             ))}
           </div>
+        </div>
 
-          {/* Work Mode */}
-          <div className="space-y-3">
-            <Label className="text-sm font-medium">Work Mode</Label>
-            <div className="space-y-2">
-              {(['all', 'online', 'in_person', 'hybrid'] as const).map((mode) => (
-                <Button
-                  key={mode}
-                  variant={selectedWorkMode === mode ? "default" : "ghost"}
-                  size="sm"
-                  className="w-full justify-start"
-                  onClick={() => setSelectedWorkMode(mode)}
-                >
-                  {mode === 'all' && 'All Types'}
-                  {mode === 'online' && 'Online Only'}
-                  {mode === 'in_person' && 'In-Person'}
-                  {mode === 'hybrid' && 'Hybrid'}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          {/* Clear Filters */}
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full"
-            onClick={() => {
-              setPriceRange([0, 5000]);
-              setSelectedCategories([]);
-              setSelectedWorkMode('all');
-            }}
-          >
-            Clear Filters
-          </Button>
-        </CollapsibleContent>
-      </Collapsible>
+        {/* Clear Filters */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={() => {
+            setPriceRange([0, 5000]);
+            setSelectedCategories([]);
+            setSelectedWorkMode('all');
+          }}
+        >
+          Clear Filters
+        </Button>
+      </CollapsibleContent>
 
       {/* Main Content */}
       <div className="flex-1 p-6">
@@ -304,6 +302,6 @@ export default function BrowseTasks() {
           )}
         </div>
       </div>
-    </div>
+    </Collapsible>
   );
 }
