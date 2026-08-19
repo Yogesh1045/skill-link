@@ -1,94 +1,89 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@500;600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Hyper-Local Marketplace - Bold Black Theme with Cyan Accents */
+/* ==================================================================
+   LocalLink — Elevated dark theme with dual neon accents
+   Cyan (primary) + Violet (secondary accent), on a near-black base.
+   ================================================================== */
 
 @layer base {
   :root {
-    --background: 0 0% 4%;
-    --foreground: 0 0% 100%;
+    /* Surfaces — layered near-blacks with a cool blue undertone */
+    --background: 225 20% 4%;
+    --foreground: 210 20% 98%;
 
-    --card: 0 0% 6%;
-    --card-foreground: 0 0% 100%;
+    --surface-1: 225 18% 7%;
+    --surface-2: 225 16% 10%;
+    --surface-3: 225 14% 14%;
 
-    --popover: 0 0% 6%;
-    --popover-foreground: 0 0% 100%;
+    --card: 225 18% 7%;
+    --card-foreground: 210 20% 98%;
 
-    --primary: 187 100% 50%;
-    --primary-foreground: 0 0% 0%;
+    --popover: 225 20% 8%;
+    --popover-foreground: 210 20% 98%;
 
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 100%;
+    /* Accents */
+    --primary: 187 100% 52%;
+    --primary-foreground: 225 40% 5%;
 
-    --muted: 0 0% 15%;
-    --muted-foreground: 0 0% 65%;
+    --violet: 265 90% 66%;
+    --violet-foreground: 0 0% 100%;
 
-    --accent: 187 100% 50%;
-    --accent-foreground: 0 0% 0%;
+    --secondary: 225 16% 13%;
+    --secondary-foreground: 210 20% 98%;
 
-    --destructive: 0 84% 60%;
+    --muted: 225 14% 15%;
+    --muted-foreground: 220 12% 62%;
+
+    --accent: 187 100% 52%;
+    --accent-foreground: 225 40% 5%;
+
+    --destructive: 0 84% 62%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 0 0% 20%;
-    --input: 0 0% 15%;
-    --ring: 187 100% 50%;
+    --success: 158 82% 46%;
+    --success-foreground: 225 40% 5%;
 
-    --radius: 0.5rem;
+    --warning: 38 95% 56%;
+    --warning-foreground: 225 40% 5%;
 
-    --sidebar-background: 0 0% 4%;
-    --sidebar-foreground: 0 0% 100%;
-    --sidebar-primary: 187 100% 50%;
-    --sidebar-primary-foreground: 0 0% 0%;
-    --sidebar-accent: 0 0% 12%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 0 0% 20%;
-    --sidebar-ring: 187 100% 50%;
+    --border: 225 14% 17%;
+    --input: 225 16% 13%;
+    --ring: 187 100% 52%;
 
-    /* Custom tokens */
-    --success: 142 76% 45%;
-    --success-foreground: 0 0% 100%;
-    --warning: 45 93% 47%;
-    --warning-foreground: 0 0% 0%;
+    --radius: 0.875rem;
+
+    /* Sidebar */
+    --sidebar-background: 225 22% 5%;
+    --sidebar-foreground: 210 20% 96%;
+    --sidebar-primary: 187 100% 52%;
+    --sidebar-primary-foreground: 225 40% 5%;
+    --sidebar-accent: 225 16% 12%;
+    --sidebar-accent-foreground: 210 20% 98%;
+    --sidebar-border: 225 14% 15%;
+    --sidebar-ring: 187 100% 52%;
+
+    /* Gradients */
+    --gradient-brand: linear-gradient(135deg, hsl(187 100% 52%), hsl(265 90% 66%));
+    --gradient-subtle: linear-gradient(180deg, hsl(225 18% 9%), hsl(225 20% 6%));
+
+    /* Category hues (H S% L%) — consumed via hsl(var(--cat-x)) */
+    --cat-technical: 199 95% 58%;
+    --cat-creative: 322 85% 64%;
+    --cat-manual: 30 95% 58%;
+    --cat-tutoring: 265 90% 66%;
+    --cat-consultation: 158 82% 46%;
+    --cat-delivery: 45 95% 55%;
+    --cat-household: 12 88% 60%;
+    --cat-other: 220 12% 62%;
   }
 
+  /* The app is dark-only; .dark mirrors :root so shadcn's class strategy is a no-op. */
   .dark {
-    --background: 0 0% 4%;
-    --foreground: 0 0% 100%;
-
-    --card: 0 0% 6%;
-    --card-foreground: 0 0% 100%;
-
-    --popover: 0 0% 6%;
-    --popover-foreground: 0 0% 100%;
-
-    --primary: 187 100% 50%;
-    --primary-foreground: 0 0% 0%;
-
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 100%;
-
-    --muted: 0 0% 15%;
-    --muted-foreground: 0 0% 65%;
-
-    --accent: 187 100% 50%;
-    --accent-foreground: 0 0% 0%;
-
-    --destructive: 0 62% 30%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 0 0% 20%;
-    --input: 0 0% 15%;
-    --ring: 187 100% 50%;
-
-    --sidebar-background: 0 0% 4%;
-    --sidebar-foreground: 0 0% 100%;
-    --sidebar-primary: 187 100% 50%;
-    --sidebar-primary-foreground: 0 0% 0%;
-    --sidebar-accent: 0 0% 12%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 0 0% 20%;
-    --sidebar-ring: 187 100% 50%;
+    color-scheme: dark;
   }
 }
 
@@ -97,26 +92,214 @@
     @apply border-border;
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "ss01";
+  }
+
+  /* Ambient aurora wash — fixed so it never scrolls with content */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(60rem 40rem at 12% -8%, hsl(187 100% 52% / 0.10), transparent 60%),
+      radial-gradient(50rem 35rem at 88% 4%, hsl(265 90% 66% / 0.10), transparent 60%),
+      radial-gradient(45rem 30rem at 50% 108%, hsl(199 95% 58% / 0.06), transparent 60%);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: "Outfit", "Inter", system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.28);
+    color: hsl(var(--foreground));
+  }
+
+  /* Keyboard focus only — avoids rings on mouse clicks */
+  :focus-visible {
+    outline: 2px solid hsl(var(--primary) / 0.7);
+    outline-offset: 2px;
   }
 }
 
-/* Custom scrollbar for dark theme */
+/* ==================================================================
+   Component utilities
+   ================================================================== */
+
+@layer components {
+  /* Frosted panel */
+  .glass {
+    background: hsl(var(--surface-1) / 0.72);
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid hsl(var(--border) / 0.9);
+  }
+
+  /* Card that lifts and lights up on hover */
+  .card-interactive {
+    @apply relative overflow-hidden rounded-2xl transition-all duration-300;
+    background: var(--gradient-subtle);
+    border: 1px solid hsl(var(--border));
+  }
+
+  .card-interactive::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: var(--gradient-brand);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    pointer-events: none;
+  }
+
+  .card-interactive:hover::after {
+    opacity: 1;
+  }
+
+  .card-interactive:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      0 18px 40px -18px hsl(225 40% 2% / 0.9),
+      0 0 34px -14px hsl(var(--primary) / 0.45);
+  }
+
+  /* Gradient text */
+  .text-gradient {
+    background: var(--gradient-brand);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Glow helpers */
+  .glow-primary {
+    box-shadow: 0 0 26px -6px hsl(var(--primary) / 0.55);
+  }
+
+  .glow-violet {
+    box-shadow: 0 0 26px -6px hsl(var(--violet) / 0.55);
+  }
+
+  /* Sheen that sweeps across a button on hover */
+  .btn-sheen {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-sheen::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 60%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(0 0% 100% / 0.22),
+      transparent
+    );
+    transform: skewX(-20deg);
+    transition: left 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    pointer-events: none;
+  }
+
+  .btn-sheen:hover::before {
+    left: 140%;
+  }
+
+  /* Skeleton shimmer */
+  .shimmer {
+    background: linear-gradient(
+      90deg,
+      hsl(var(--surface-2)) 25%,
+      hsl(var(--surface-3)) 50%,
+      hsl(var(--surface-2)) 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.6s infinite;
+  }
+
+  /* Section heading rule */
+  .rule-gradient {
+    height: 1px;
+    background: linear-gradient(90deg, hsl(var(--border)), transparent);
+  }
+}
+
+/* ==================================================================
+   Keyframes
+   ================================================================== */
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0.5); }
+  70% { box-shadow: 0 0 0 12px hsl(var(--primary) / 0); }
+  100% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0); }
+}
+
+@keyframes gradient-pan {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+/* ==================================================================
+   Scrollbar
+   ================================================================== */
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background: hsl(0 0% 6%);
+  background: hsl(var(--background));
 }
 
 ::-webkit-scrollbar-thumb {
-  background: hsl(0 0% 25%);
-  border-radius: 4px;
+  background: hsl(var(--surface-3));
+  border-radius: 999px;
+  border: 2px solid hsl(var(--background));
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(0 0% 35%);
+  background: hsl(var(--primary) / 0.55);
+}
+
+/* ==================================================================
+   Respect reduced-motion
+   ================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

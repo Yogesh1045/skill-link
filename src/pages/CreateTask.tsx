@@ -1,330 +1,326 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { X, Plus } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Plus, X, MapPin, IndianRupee, CalendarClock, Loader2, Radar, Info,
+} from "lucide-react";
+import { toast } from "sonner";
+import { api } from "@/lib/api";
+import { useApp } from "@/store/AppStore";
+import { useAuth } from "@/auth/AuthStore";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
-import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { addTask, TaskCategory, WorkMode, Urgency } from "@/lib/mockData";
-import { useToast } from "@/hooks/use-toast";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import { PageTransition } from "@/components/motion";
+import { PageHeader, TagBadge, LocationPrompt, money } from "@/components/common";
+import type { TaskTag, Urgency, WorkMode } from "@/lib/types";
 
-const categories: TaskCategory[] = ['Technical', 'Creative', 'Manual', 'Tutoring', 'Consultation'];
-const suggestedSkills = [
-  'React', 'JavaScript', 'Python', 'Design', 'Writing', 'Video Editing',
-  'Photography', 'Marketing', 'SEO', 'Data Analysis', 'Teaching', 'Carpentry'
+const TAGS: TaskTag[] = [
+  "Technical", "Creative", "Manual", "Tutoring",
+  "Consultation", "Delivery", "Household", "Other",
 ];
 
+const WORK_MODES: { value: WorkMode; label: string }[] = [
+  { value: "in_person", label: "In person" },
+  { value: "online", label: "Online" },
+  { value: "hybrid", label: "Hybrid" },
+];
+
+const URGENCIES: { value: Urgency; label: string; hint: string }[] = [
+  { value: "flexible", label: "Flexible", hint: "Whenever someone's free" },
+  { value: "soon", label: "Soon", hint: "In the next few days" },
+  { value: "urgent", label: "Urgent", hint: "Today if possible" },
+];
+
+/**
+ * Posting a task. The fields are exactly the ones the blueprint lists — title,
+ * description, tag, location, budget, required skills, due date — and the task
+ * is only visible to people inside 3 km of the point set here.
+ */
 export default function CreateTask() {
   const navigate = useNavigate();
-  const { toast } = useToast();
+  const { refreshFeed, refreshMyTasks, radiusKm } = useApp();
+  const { account, shareLocation } = useAuth();
 
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    category: '' as TaskCategory | '',
-    duration: '',
-    budgetRange: [100, 500],
-    location: '',
-    workMode: 'online' as WorkMode,
-    skills: [] as string[],
-    urgency: 'flexible' as Urgency,
-    newSkill: '',
+  const [form, setForm] = useState({
+    title: "",
+    description: "",
+    tag: "" as TaskTag | "",
+    budget: "",
+    dueDate: "",
+    workMode: "in_person" as WorkMode,
+    urgency: "flexible" as Urgency,
+    locationLabel: "",
   });
+  const [skills, setSkills] = useState<string[]>([]);
+  const [skillDraft, setSkillDraft] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [locating, setLocating] = useState(false);
 
-  const handleAddSkill = (skill: string) => {
-    if (skill && !formData.skills.includes(skill)) {
-      setFormData(prev => ({
-        ...prev,
-        skills: [...prev.skills, skill],
-        newSkill: '',
-      }));
-    }
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  const addSkill = () => {
+    const value = skillDraft.trim();
+    if (!value || skills.includes(value)) return setSkillDraft("");
+    setSkills((s) => [...s, value]);
+    setSkillDraft("");
   };
 
-  const handleRemoveSkill = (skill: string) => {
-    setFormData(prev => ({
-      ...prev,
-      skills: prev.skills.filter(s => s !== skill),
-    }));
-  };
+  const valid =
+    form.title.trim().length >= 5 &&
+    form.description.trim().length >= 15 &&
+    form.tag !== "" &&
+    Number(form.budget) > 0 &&
+    form.dueDate !== "";
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!formData.title || !formData.description || !formData.category) {
-      toast({
-        title: "Missing required fields",
-        description: "Please fill in the title, description, and category.",
-        variant: "destructive",
+    if (!valid || submitting) return;
+
+    setSubmitting(true);
+    try {
+      const { task } = await api.tasks.create({
+        title: form.title.trim(),
+        description: form.description.trim(),
+        tag: form.tag,
+        skills,
+        budget: Number(form.budget),
+        dueDate: new Date(form.dueDate).toISOString(),
+        workMode: form.workMode,
+        urgency: form.urgency,
+        // Falls back to the account's own fix, which the server already holds.
+        location: account?.location
+          ? { ...account.location, label: form.locationLabel.trim() || account.location.label }
+          : undefined,
       });
-      return;
+      await Promise.all([refreshFeed(), refreshMyTasks()]);
+      toast.success("Task posted — everyone within 3 km can see it now");
+      navigate(`/task/${task.id}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't post the task.");
+    } finally {
+      setSubmitting(false);
     }
-
-    const newTask = addTask({
-      title: formData.title,
-      description: formData.description,
-      category: formData.category as TaskCategory,
-      duration: formData.duration || 'Flexible',
-      budgetMin: formData.budgetRange[0],
-      budgetMax: formData.budgetRange[1],
-      location: formData.location || 'Remote',
-      workMode: formData.workMode,
-      skills: formData.skills,
-      urgency: formData.urgency,
-    });
-
-    toast({
-      title: "Task posted successfully!",
-      description: "Your task is now visible to freelancers.",
-    });
-
-    navigate(`/task/${newTask.id}`);
   };
+
+  // A task with no point on the map cannot be scoped to a radius, so location
+  // is a hard requirement rather than a nice-to-have.
+  if (!account?.location) {
+    return (
+      <PageTransition>
+        <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+          <PageHeader title="Post a task" subtitle="First, we need to know roughly where the work is." />
+          <LocationPrompt />
+        </div>
+      </PageTransition>
+    );
+  }
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground">Post a New Task</h1>
-        <p className="text-muted-foreground mt-1">
-          Describe your task and let freelancers come to you.
-        </p>
-      </div>
+    <PageTransition>
+      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+        <PageHeader
+          eyebrow="New task"
+          title="Post a task"
+          subtitle={`People within ${radiusKm} km will see this. They see an approximate area, never your exact address.`}
+        />
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Basic Info */}
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle className="text-lg">Basic Information</CardTitle>
-            <CardDescription>Tell us about your task</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="title">Task Title *</Label>
-              <Input
-                id="title"
-                placeholder="e.g., Build a React Dashboard"
-                value={formData.title}
-                onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
-                className="bg-background border-border"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="description">Description *</Label>
-              <Textarea
-                id="description"
-                placeholder="Describe your task in detail. What do you need done? Any specific requirements?"
-                rows={5}
-                value={formData.description}
-                onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                className="bg-background border-border resize-none"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="category">Category *</Label>
-              <Select
-                value={formData.category}
-                onValueChange={(value) => setFormData(prev => ({ ...prev, category: value as TaskCategory }))}
-              >
-                <SelectTrigger className="bg-background border-border">
-                  <SelectValue placeholder="Select a category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map((cat) => (
-                    <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Timeline & Budget */}
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle className="text-lg">Timeline & Budget</CardTitle>
-            <CardDescription>Set your expectations</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="duration">Estimated Duration</Label>
-              <Input
-                id="duration"
-                placeholder="e.g., 2-3 weeks, 5 hours, 1 month"
-                value={formData.duration}
-                onChange={(e) => setFormData(prev => ({ ...prev, duration: e.target.value }))}
-                className="bg-background border-border"
-              />
-            </div>
-
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <Label>Budget Range</Label>
-                <span className="text-sm font-medium text-primary">
-                  ${formData.budgetRange[0]} - ${formData.budgetRange[1]}
-                </span>
-              </div>
-              <Slider
-                value={formData.budgetRange}
-                onValueChange={(value) => setFormData(prev => ({ ...prev, budgetRange: value as [number, number] }))}
-                min={10}
-                max={5000}
-                step={10}
-                className="py-4"
-              />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>$10</span>
-                <span>$5,000</span>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <Label>Urgency</Label>
-              <RadioGroup
-                value={formData.urgency}
-                onValueChange={(value) => setFormData(prev => ({ ...prev, urgency: value as Urgency }))}
-                className="flex gap-4"
-              >
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="flexible" id="flexible" />
-                  <Label htmlFor="flexible" className="font-normal cursor-pointer">Flexible</Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="soon" id="soon" />
-                  <Label htmlFor="soon" className="font-normal cursor-pointer">Soon</Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="urgent" id="urgent" />
-                  <Label htmlFor="urgent" className="font-normal cursor-pointer">Urgent</Label>
-                </div>
-              </RadioGroup>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Location & Work Mode */}
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle className="text-lg">Location & Work Mode</CardTitle>
-            <CardDescription>Where should the work happen?</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="location">Location</Label>
-              <Input
-                id="location"
-                placeholder="e.g., San Francisco, CA or Remote"
-                value={formData.location}
-                onChange={(e) => setFormData(prev => ({ ...prev, location: e.target.value }))}
-                className="bg-background border-border"
-              />
-            </div>
-
-            <div className="space-y-3">
-              <Label>Work Mode</Label>
-              <div className="flex gap-4">
-                {(['online', 'in_person', 'hybrid'] as WorkMode[]).map((mode) => (
-                  <Button
-                    key={mode}
-                    type="button"
-                    variant={formData.workMode === mode ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setFormData(prev => ({ ...prev, workMode: mode }))}
-                  >
-                    {mode === 'online' && 'Online'}
-                    {mode === 'in_person' && 'In-Person'}
-                    {mode === 'hybrid' && 'Hybrid'}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Skills */}
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle className="text-lg">Required Skills</CardTitle>
-            <CardDescription>What skills should freelancers have?</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex gap-2">
-              <Input
-                placeholder="Add a skill..."
-                value={formData.newSkill}
-                onChange={(e) => setFormData(prev => ({ ...prev, newSkill: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddSkill(formData.newSkill);
-                  }
-                }}
-                className="bg-background border-border"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleAddSkill(formData.newSkill)}
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-
-            {formData.skills.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {formData.skills.map((skill) => (
-                  <Badge key={skill} variant="secondary" className="gap-1 pr-1">
-                    {skill}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveSkill(skill)}
-                      className="ml-1 hover:bg-muted rounded-full p-0.5"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
-              </div>
-            )}
+        <form onSubmit={submit} className="space-y-6">
+          {/* What */}
+          <section className="card-interactive space-y-5 p-6">
+            <h2 className="font-display text-lg font-bold text-foreground">What needs doing?</h2>
 
             <div>
-              <p className="text-xs text-muted-foreground mb-2">Suggested skills:</p>
-              <div className="flex flex-wrap gap-2">
-                {suggestedSkills
-                  .filter(s => !formData.skills.includes(s))
-                  .slice(0, 6)
-                  .map((skill) => (
-                    <Badge
-                      key={skill}
-                      variant="outline"
-                      className="cursor-pointer hover:bg-secondary"
-                      onClick={() => handleAddSkill(skill)}
-                    >
-                      + {skill}
-                    </Badge>
-                  ))}
+              <Label htmlFor="title">Title</Label>
+              <Input
+                id="title"
+                value={form.title}
+                onChange={(e) => set("title", e.target.value)}
+                placeholder="Fix the leaking kitchen tap"
+                className="mt-1.5"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="description">Description</Label>
+              <Textarea
+                id="description"
+                rows={5}
+                value={form.description}
+                onChange={(e) => set("description", e.target.value)}
+                placeholder="What exactly needs doing, what you'll provide, and anything the person should bring."
+                className="mt-1.5 resize-none"
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                {form.description.trim().length}/15 characters minimum
+              </p>
+            </div>
+
+            <div>
+              <Label>Tag</Label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {TAGS.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => set("tag", tag)}
+                    className={
+                      form.tag === tag
+                        ? "rounded-full ring-2 ring-primary ring-offset-2 ring-offset-background"
+                        : "rounded-full opacity-60 transition-opacity hover:opacity-100"
+                    }
+                  >
+                    <TagBadge tag={tag} />
+                  </button>
+                ))}
               </div>
             </div>
-          </CardContent>
-        </Card>
 
-        {/* Submit */}
-        <div className="flex gap-4 justify-end">
-          <Button type="button" variant="outline" onClick={() => navigate(-1)}>
-            Cancel
-          </Button>
-          <Button type="submit" size="lg">
-            Post Task
-          </Button>
-        </div>
-      </form>
-    </div>
+            <div>
+              <Label htmlFor="skill">Required skills</Label>
+              <div className="mt-1.5 flex gap-2">
+                <Input
+                  id="skill"
+                  value={skillDraft}
+                  onChange={(e) => setSkillDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addSkill(); }
+                  }}
+                  placeholder="Plumbing, React, Tally…"
+                />
+                <Button type="button" variant="outline" onClick={addSkill} aria-label="Add skill">
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+              {skills.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {skills.map((skill) => (
+                    <span
+                      key={skill}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm font-medium text-primary"
+                    >
+                      {skill}
+                      <button type="button" onClick={() => setSkills((s) => s.filter((x) => x !== skill))} aria-label={`Remove ${skill}`}>
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* When and how much */}
+          <section className="card-interactive space-y-5 p-6">
+            <h2 className="font-display text-lg font-bold text-foreground">Budget and timing</h2>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="budget">Budget</Label>
+                <div className="relative mt-1.5">
+                  <IndianRupee className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="budget"
+                    inputMode="numeric"
+                    value={form.budget}
+                    onChange={(e) => set("budget", e.target.value.replace(/\D/g, ""))}
+                    placeholder="1500"
+                    className="pl-9"
+                  />
+                </div>
+                {Number(form.budget) > 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Held in escrow as {money(Number(form.budget))} once you hire someone.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <Label htmlFor="dueDate">Due date</Label>
+                <div className="relative mt-1.5">
+                  <CalendarClock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="dueDate"
+                    type="date"
+                    min={new Date().toISOString().slice(0, 10)}
+                    value={form.dueDate}
+                    onChange={(e) => set("dueDate", e.target.value)}
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <Label>Work mode</Label>
+                <Select value={form.workMode} onValueChange={(v) => set("workMode", v as WorkMode)}>
+                  <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {WORK_MODES.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label>Urgency</Label>
+                <Select value={form.urgency} onValueChange={(v) => set("urgency", v as Urgency)}>
+                  <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {URGENCIES.map((u) => (
+                      <SelectItem key={u.value} value={u.value}>
+                        {u.label} — <span className="text-muted-foreground">{u.hint}</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </section>
+
+          {/* Where */}
+          <section className="card-interactive space-y-4 p-6">
+            <h2 className="font-display text-lg font-bold text-foreground">Where</h2>
+
+            <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/[0.06] px-4 py-3">
+              <Radar className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <p className="text-sm text-muted-foreground">
+                Posted at your current location. Only people within{" "}
+                <span className="font-semibold text-primary">{radiusKm} km</span> will see it, and
+                they see a rough area — the exact point never leaves the server.
+              </p>
+            </div>
+
+            <div>
+              <Label htmlFor="area">Area name (optional)</Label>
+              <div className="relative mt-1.5">
+                <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="area"
+                  value={form.locationLabel}
+                  onChange={(e) => set("locationLabel", e.target.value)}
+                  placeholder="Anna Nagar, near the bus stop"
+                  className="pl-9"
+                />
+              </div>
+              <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Info className="h-3 w-3" /> A landmark helps. Don't put your full address here.
+              </p>
+            </div>
+          </section>
+
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" onClick={() => navigate(-1)}>Cancel</Button>
+            <Button type="submit" variant="gradient" size="lg" disabled={!valid || submitting}>
+              {submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Posting…</> : <><Plus className="h-4 w-4" /> Post task</>}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </PageTransition>
   );
 }

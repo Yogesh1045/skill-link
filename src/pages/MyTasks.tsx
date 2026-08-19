@@ -1,194 +1,154 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Eye, MessageCircle, MoreVertical, Trash2, Edit, CheckCircle } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Plus, FileText, Briefcase, Send, Loader2 } from "lucide-react";
+import { useApp } from "@/store/AppStore";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { PageTransition, Stagger, Reveal } from "@/components/motion";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { mockTasks } from "@/lib/mockData";
+  PageHeader, TaskCard, EmptyState, StatusBadge, ProgressBar, Avatar, money, timeAgo,
+} from "@/components/common";
+import type { Task } from "@/lib/types";
 
-function formatTimeAgo(date: Date): string {
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 60) return `${diffMins} minutes ago`;
-  if (diffHours < 24) return `${diffHours} hours ago`;
-  return `${diffDays} days ago`;
-}
-
+/**
+ * Both sides of the ledger: work you've posted and work you've taken on.
+ * The status bar shows up on each one so progress is readable without opening
+ * anything.
+ */
 export default function MyTasks() {
-  const [activeTab, setActiveTab] = useState('all');
+  const { myTasks, assignedTasks, appliedTasks, loading } = useApp();
+  const [tab, setTab] = useState("posted");
 
-  // Get user's tasks (those posted by "You")
-  const userTasks = mockTasks.filter(task => task.postedBy === 'You');
-
-  const filteredTasks = userTasks.filter(task => {
-    if (activeTab === 'all') return true;
-    if (activeTab === 'active') return task.status === 'open' || task.status === 'in_progress';
-    if (activeTab === 'completed') return task.status === 'completed';
-    return true;
-  });
-
-  const stats = {
-    total: userTasks.length,
-    active: userTasks.filter(t => t.status === 'open' || t.status === 'in_progress').length,
-    completed: userTasks.filter(t => t.status === 'completed').length,
-    totalResponses: userTasks.reduce((sum, t) => sum + t.responses, 0),
+  const counts = {
+    posted: myTasks.length,
+    working: assignedTasks.length,
+    applied: appliedTasks.filter((t) => !t.isAcceptor).length,
   };
 
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   return (
-    <div className="p-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">My Tasks</h1>
-          <p className="text-muted-foreground mt-1">
-            Manage and track all your posted tasks.
-          </p>
-        </div>
-        <Button asChild className="gap-2">
-          <Link to="/create-task">
-            <Plus className="h-4 w-4" />
-            Post New Task
-          </Link>
-        </Button>
-      </div>
+    <PageTransition>
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        <PageHeader
+          eyebrow="Your work"
+          title="My tasks"
+          subtitle="Everything you've posted, taken on, or applied for."
+          actions={
+            <Button asChild variant="gradient">
+              <Link to="/create-task"><Plus className="h-4 w-4" /> Post a task</Link>
+            </Button>
+          }
+        />
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <Card className="border-border bg-card">
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Total Tasks</p>
-            <p className="text-2xl font-bold text-foreground">{stats.total}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border bg-card">
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Active</p>
-            <p className="text-2xl font-bold text-primary">{stats.active}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border bg-card">
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Completed</p>
-            <p className="text-2xl font-bold text-success">{stats.completed}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-border bg-card">
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Total Responses</p>
-            <p className="text-2xl font-bold text-foreground">{stats.totalResponses}</p>
-          </CardContent>
-        </Card>
-      </div>
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="mb-6">
+            <TabsTrigger value="posted">Posted ({counts.posted})</TabsTrigger>
+            <TabsTrigger value="working">Working on ({counts.working})</TabsTrigger>
+            <TabsTrigger value="applied">Applied ({counts.applied})</TabsTrigger>
+          </TabsList>
 
-      {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="bg-secondary">
-          <TabsTrigger value="all">All ({userTasks.length})</TabsTrigger>
-          <TabsTrigger value="active">Active ({stats.active})</TabsTrigger>
-          <TabsTrigger value="completed">Completed ({stats.completed})</TabsTrigger>
-        </TabsList>
+          <TabsContent value="posted">
+            {myTasks.length === 0 ? (
+              <EmptyState
+                icon={FileText}
+                title="You haven't posted anything yet"
+                description="Post a task and everyone within 3 km who has the skills will see it."
+                action={<Button asChild variant="gradient"><Link to="/create-task"><Plus className="h-4 w-4" /> Post a task</Link></Button>}
+              />
+            ) : (
+              <Stagger className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {myTasks.map((task) => (
+                  <Reveal key={task.id}>
+                    <TaskCard
+                      task={task}
+                      footer={task.acceptorId ? <MiniProgress task={task} /> : undefined}
+                    />
+                  </Reveal>
+                ))}
+              </Stagger>
+            )}
+          </TabsContent>
 
-        <TabsContent value={activeTab} className="space-y-4">
-          {filteredTasks.length === 0 ? (
-            <Card className="border-border bg-card">
-              <CardContent className="p-12 text-center">
-                <p className="text-muted-foreground mb-4">No tasks found.</p>
-                <Button asChild>
-                  <Link to="/create-task">Post Your First Task</Link>
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            filteredTasks.map((task) => (
-              <Card key={task.id} className="border-border bg-card hover:border-primary/30 transition-colors">
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-3 mb-2">
-                        <Link
-                          to={`/task/${task.id}`}
-                          className="font-semibold text-lg text-foreground hover:text-primary transition-colors truncate"
-                        >
-                          {task.title}
-                        </Link>
-                        {task.status === 'open' && (
-                          <Badge className="bg-success text-success-foreground shrink-0">Open</Badge>
-                        )}
-                        {task.status === 'in_progress' && (
-                          <Badge className="bg-primary text-primary-foreground shrink-0">In Progress</Badge>
-                        )}
-                        {task.status === 'completed' && (
-                          <Badge variant="secondary" className="shrink-0">Completed</Badge>
-                        )}
+          <TabsContent value="working">
+            {assignedTasks.length === 0 ? (
+              <EmptyState
+                icon={Briefcase}
+                title="No work assigned to you"
+                description="Apply for tasks near you. Once a poster hires you, the task lands here with its progress steps."
+                action={<Button asChild variant="outline"><Link to="/browse">Browse tasks</Link></Button>}
+              />
+            ) : (
+              <Stagger className="grid gap-4 lg:grid-cols-2">
+                {assignedTasks.map((task) => (
+                  <Reveal key={task.id}>
+                    <Link to={`/task/${task.id}`} className="card-interactive block p-5">
+                      <div className="mb-3 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-base font-bold text-foreground">{task.title}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            for {task.poster?.name} · {money(task.budget)}
+                          </p>
+                        </div>
+                        <StatusBadge status={task.status} />
                       </div>
+                      <ProgressBar milestones={task.milestones} progress={task.progress} />
+                      {task.overdueCount > 0 && (
+                        <p className="mt-3 text-xs font-semibold text-destructive">
+                          {task.overdueCount} step{task.overdueCount === 1 ? "" : "s"} overdue — submit before this
+                          affects your rating.
+                        </p>
+                      )}
+                      {!task.milestonesAgreed && task.milestones.length > 0 && (
+                        <p className="mt-3 text-xs font-semibold text-primary">
+                          Waiting on you to agree to the steps.
+                        </p>
+                      )}
+                    </Link>
+                  </Reveal>
+                ))}
+              </Stagger>
+            )}
+          </TabsContent>
 
-                      <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Eye className="h-4 w-4" />
-                          {task.views} views
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <MessageCircle className="h-4 w-4" />
-                          {task.responses} responses
-                        </span>
-                        <Badge variant="outline">{task.category}</Badge>
-                        <span className="text-primary font-medium">
-                          ${task.budgetMin} - ${task.budgetMax}
-                        </span>
-                      </div>
+          <TabsContent value="applied">
+            {counts.applied === 0 ? (
+              <EmptyState
+                icon={Send}
+                title="No open applications"
+                description="Tasks you apply for show up here until the poster decides."
+                action={<Button asChild variant="outline"><Link to="/browse">Browse tasks</Link></Button>}
+              />
+            ) : (
+              <Stagger className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {appliedTasks.filter((t) => !t.isAcceptor).map((task) => (
+                  <Reveal key={task.id}><TaskCard task={task} /></Reveal>
+                ))}
+              </Stagger>
+            )}
+          </TabsContent>
+        </Tabs>
+      </div>
+    </PageTransition>
+  );
+}
 
-                      <p className="text-xs text-muted-foreground mt-2">
-                        Posted {formatTimeAgo(task.createdAt)}
-                      </p>
-                    </div>
-
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="shrink-0">
-                          <MoreVertical className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem asChild>
-                          <Link to={`/task/${task.id}`} className="flex items-center gap-2">
-                            <Eye className="h-4 w-4" />
-                            View Details
-                          </Link>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem className="flex items-center gap-2">
-                          <Edit className="h-4 w-4" />
-                          Edit Task
-                        </DropdownMenuItem>
-                        {task.status === 'open' && (
-                          <DropdownMenuItem className="flex items-center gap-2 text-success">
-                            <CheckCircle className="h-4 w-4" />
-                            Mark Complete
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuItem className="flex items-center gap-2 text-destructive">
-                          <Trash2 className="h-4 w-4" />
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </TabsContent>
-      </Tabs>
+function MiniProgress({ task }: { task: Task }) {
+  return (
+    <div className="border-t border-border pt-3">
+      <div className="mb-2 flex items-center gap-2">
+        <Avatar user={task.acceptor} size={22} />
+        <span className="truncate text-xs text-muted-foreground">
+          {task.acceptor?.name} · updated {timeAgo(task.createdAt)}
+        </span>
+      </div>
+      <ProgressBar milestones={task.milestones} progress={task.progress} />
     </div>
   );
 }

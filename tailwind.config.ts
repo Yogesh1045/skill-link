@@ -15,8 +15,18 @@ export default {
     extend: {
       fontFamily: {
         sans: ["Inter", "system-ui", "sans-serif"],
+        display: ["Outfit", "Inter", "system-ui", "sans-serif"],
       },
       colors: {
+        violet: {
+          DEFAULT: "hsl(var(--violet))",
+          foreground: "hsl(var(--violet-foreground))",
+        },
+        surface: {
+          1: "hsl(var(--surface-1))",
+          2: "hsl(var(--surface-2))",
+          3: "hsl(var(--surface-3))",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -87,11 +97,41 @@ export default {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0.5" },
         },
+        float: {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(-8px)" },
+        },
+        "pulse-ring": {
+          "0%": { boxShadow: "0 0 0 0 hsl(var(--primary) / 0.5)" },
+          "70%": { boxShadow: "0 0 0 12px hsl(var(--primary) / 0)" },
+          "100%": { boxShadow: "0 0 0 0 hsl(var(--primary) / 0)" },
+        },
+        "gradient-pan": {
+          "0%, 100%": { backgroundPosition: "0% 50%" },
+          "50%": { backgroundPosition: "100% 50%" },
+        },
+        shimmer: {
+          "0%": { backgroundPosition: "200% 0" },
+          "100%": { backgroundPosition: "-200% 0" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "pulse-glow": "pulse-glow 2s ease-in-out infinite",
+        float: "float 5s ease-in-out infinite",
+        "pulse-ring": "pulse-ring 2s ease-out infinite",
+        "gradient-pan": "gradient-pan 6s ease infinite",
+        shimmer: "shimmer 1.6s linear infinite",
+      },
+      backgroundImage: {
+        "gradient-brand": "linear-gradient(135deg, hsl(var(--primary)), hsl(var(--violet)))",
+        "gradient-subtle": "linear-gradient(180deg, hsl(var(--surface-1)), hsl(var(--background)))",
+      },
+      boxShadow: {
+        glow: "0 0 26px -6px hsl(var(--primary) / 0.55)",
+        "glow-lg": "0 0 46px -10px hsl(var(--primary) / 0.6)",
+        elevated: "0 18px 40px -18px hsl(225 40% 2% / 0.9)",
       },
     },
   },

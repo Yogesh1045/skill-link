@@ -1,186 +1,197 @@
 import { Link } from "react-router-dom";
-import { Plus, FileText, MessageCircle, Eye, TrendingUp, Clock } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Briefcase, Users2, MessageSquare, Eye, Plus, ArrowRight, MapPin, Radar,
+  Wallet as WalletIcon, ShieldCheck, Loader2,
+} from "lucide-react";
+import { useApp } from "@/store/AppStore";
+import { useAuth } from "@/auth/AuthStore";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { mockTasks, mockFreelancers, getTotalUnreadMessages } from "@/lib/mockData";
+import { PageTransition, Stagger, Reveal } from "@/components/motion";
+import {
+  PageHeader, StatCard, TaskCard, EmptyState, SectionHeading, LocationPrompt,
+  Avatar, RatingStars, VerifiedBadge, ProgressBar, StatusBadge, money, timeAgo,
+} from "@/components/common";
+import { useState } from "react";
+import { toast } from "sonner";
 
-const stats = [
-  { 
-    title: "Active Tasks", 
-    value: mockTasks.filter(t => t.status === 'open' || t.status === 'in_progress').length.toString(),
-    icon: FileText,
-    change: "+2 this week"
-  },
-  { 
-    title: "Total Responses", 
-    value: mockTasks.reduce((sum, t) => sum + t.responses, 0).toString(),
-    icon: TrendingUp,
-    change: "+12 new"
-  },
-  { 
-    title: "Unread Messages", 
-    value: getTotalUnreadMessages().toString(),
-    icon: MessageCircle,
-    change: "3 conversations"
-  },
-  { 
-    title: "Total Views", 
-    value: mockTasks.reduce((sum, t) => sum + t.views, 0).toString(),
-    icon: Eye,
-    change: "Last 7 days"
-  },
-];
-
-const recentActivity = [
-  { type: "response", message: "Alex Chen responded to your task", time: "15 min ago", task: "Build a React Dashboard" },
-  { type: "view", message: "Your task received 10 new views", time: "1 hour ago", task: "Logo Design for Coffee Shop" },
-  { type: "message", message: "New message from Michael Brown", time: "3 hours ago", task: "Furniture Assembly Help" },
-  { type: "completed", message: "Task marked as completed", time: "1 day ago", task: "Garden Landscaping Project" },
-];
-
+/**
+ * The home screen. Everything here is live: the numbers, the feed and the
+ * progress bars all move as other people on the network act.
+ */
 export default function Dashboard() {
-  const openTasks = mockTasks.filter(t => t.status === 'open').slice(0, 3);
-  const featuredFreelancers = mockFreelancers.filter(f => f.availability === 'available').slice(0, 4);
+  const {
+    feed, myTasks, assignedTasks, notifications, nearbyPeople, wallet,
+    stats, loading, needsLocation, radiusKm, refreshAll,
+  } = useApp();
+  const { account, shareLocation } = useAuth();
+  const [locating, setLocating] = useState(false);
+
+  const activeWork = [...myTasks, ...assignedTasks].filter((t) =>
+    ["assigned", "in_progress", "awaiting_payment"].includes(t.status),
+  );
+
+  const enableLocation = async () => {
+    setLocating(true);
+    const ok = await shareLocation();
+    setLocating(false);
+    if (ok) { toast.success(`Showing work within ${radiusKm} km`); refreshAll(); }
+    else toast.error("Couldn't get your location.");
+  };
 
   return (
-    <div className="p-6 space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Welcome back, John!</h1>
-          <p className="text-muted-foreground mt-1">Here's what's happening with your tasks today.</p>
-        </div>
-        <Button asChild size="lg" className="gap-2">
-          <Link to="/create-task">
-            <Plus className="h-5 w-5" />
-            Post New Task
-          </Link>
-        </Button>
-      </div>
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((stat) => (
-          <Card key={stat.title} className="border-border bg-card">
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">{stat.title}</p>
-                  <p className="text-3xl font-bold text-foreground mt-1">{stat.value}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{stat.change}</p>
-                </div>
-                <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center">
-                  <stat.icon className="h-6 w-6 text-primary" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Recent Tasks */}
-        <Card className="lg:col-span-2 border-border bg-card">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-lg font-semibold">Your Open Tasks</CardTitle>
-            <Button variant="ghost" size="sm" asChild>
-              <Link to="/my-tasks">View all</Link>
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {openTasks.map((task) => (
-              <Link
-                key={task.id}
-                to={`/task/${task.id}`}
-                className="block p-4 rounded-lg border border-border hover:border-primary/50 transition-colors"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-foreground truncate">{task.title}</h3>
-                    <div className="flex items-center gap-2 mt-2 flex-wrap">
-                      <Badge variant="outline" className="text-xs">
-                        {task.category}
-                      </Badge>
-                      <Badge variant="secondary" className="text-xs">
-                        ${task.budgetMin} - ${task.budgetMax}
-                      </Badge>
-                      <span className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Clock className="h-3 w-3" />
-                        {task.duration}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-medium text-primary">{task.responses} responses</p>
-                    <p className="text-xs text-muted-foreground">{task.views} views</p>
-                  </div>
-                </div>
+    <PageTransition>
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <PageHeader
+          eyebrow={`Within ${radiusKm} km of you`}
+          title={`Hello, ${account?.name?.split(" ")[0] ?? "there"}`}
+          subtitle="Everything happening around you right now — posted, accepted and in progress."
+          actions={
+            <Button asChild variant="gradient" size="lg">
+              <Link to="/create-task">
+                <Plus className="h-4 w-4" /> Post a task
               </Link>
-            ))}
-          </CardContent>
-        </Card>
+            </Button>
+          }
+        />
 
-        {/* Recent Activity */}
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle className="text-lg font-semibold">Recent Activity</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {recentActivity.map((activity, index) => (
-              <div key={index} className="flex items-start gap-3 pb-3 border-b border-border last:border-0 last:pb-0">
-                <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center shrink-0">
-                  {activity.type === 'response' && <TrendingUp className="h-4 w-4 text-primary" />}
-                  {activity.type === 'view' && <Eye className="h-4 w-4 text-muted-foreground" />}
-                  {activity.type === 'message' && <MessageCircle className="h-4 w-4 text-primary" />}
-                  {activity.type === 'completed' && <FileText className="h-4 w-4 text-success" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-foreground">{activity.message}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{activity.task}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{activity.time}</p>
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
+        {/* Stats */}
+        <Stagger className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Reveal><StatCard label="Active tasks" value={stats.activeTasks} icon={Briefcase} to="/my-tasks" /></Reveal>
+          <Reveal><StatCard label="Applications" value={stats.applications} icon={Users2} hue="var(--violet)" to="/my-tasks" /></Reveal>
+          <Reveal><StatCard label="Unread messages" value={stats.unreadMessages} icon={MessageSquare} hue="var(--success)" to="/messages" /></Reveal>
+          <Reveal><StatCard label="Wallet balance" value={wallet.balance} icon={WalletIcon} hue="var(--warning)" to="/wallet" /></Reveal>
+        </Stagger>
 
-      {/* Featured Freelancers */}
-      <Card className="border-border bg-card">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-lg font-semibold">Featured Freelancers</CardTitle>
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/freelancers">View all</Link>
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {featuredFreelancers.map((freelancer) => (
-              <div
-                key={freelancer.id}
-                className="p-4 rounded-lg border border-border hover:border-primary/50 transition-colors"
-              >
-                <div className="flex items-center gap-3">
-                  <img
-                    src={freelancer.avatar}
-                    alt={freelancer.name}
-                    className="h-12 w-12 rounded-full bg-muted"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <h4 className="font-medium text-foreground truncate">{freelancer.name}</h4>
-                    <p className="text-xs text-muted-foreground truncate">{freelancer.title}</p>
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center justify-between text-sm">
-                  <span className="text-primary font-medium">${freelancer.hourlyRate}/hr</span>
-                  <span className="text-muted-foreground">⭐ {freelancer.rating}</span>
-                </div>
-              </div>
-            ))}
+        {/* Fines are the one thing worth interrupting for. */}
+        {wallet.finesOwed > 0 && (
+          <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/30 bg-destructive/[0.07] px-4 py-3">
+            <ShieldCheck className="h-5 w-5 shrink-0 text-destructive" />
+            <p className="text-sm text-foreground">
+              You have <span className="font-bold text-destructive">{money(wallet.finesOwed)}</span> in
+              outstanding fines from strikes on your account.
+            </p>
+            <Button asChild size="sm" variant="outline" className="ml-auto border-destructive/40 text-destructive hover:bg-destructive/10">
+              <Link to="/wallet">Clear it</Link>
+            </Button>
           </div>
-        </CardContent>
-      </Card>
-    </div>
+        )}
+
+        {/* Work in flight — the status bars the blueprint centres on */}
+        {activeWork.length > 0 && (
+          <section className="mt-10">
+            <SectionHeading
+              title="Work in progress"
+              action={<Button asChild variant="ghost" size="sm"><Link to="/my-tasks">All tasks <ArrowRight className="h-4 w-4" /></Link></Button>}
+            />
+            <div className="grid gap-4 lg:grid-cols-2">
+              {activeWork.slice(0, 4).map((task) => (
+                <Link key={task.id} to={`/task/${task.id}`} className="card-interactive block p-5">
+                  <div className="mb-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-base font-bold text-foreground">{task.title}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {task.isOwner ? `You hired ${task.acceptor?.name ?? "someone"}` : `Posted by ${task.poster?.name}`}
+                      </p>
+                    </div>
+                    <StatusBadge status={task.status} />
+                  </div>
+                  <ProgressBar milestones={task.milestones} progress={task.progress} />
+                  {task.overdueCount > 0 && (
+                    <p className="mt-3 text-xs font-semibold text-destructive">
+                      {task.overdueCount} step{task.overdueCount === 1 ? " is" : "s are"} overdue
+                    </p>
+                  )}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* The neighbourhood feed */}
+        <section className="mt-10">
+          <SectionHeading
+            title={`Tasks near you`}
+            action={<Button asChild variant="ghost" size="sm"><Link to="/browse">Browse all <ArrowRight className="h-4 w-4" /></Link></Button>}
+          />
+
+          {needsLocation ? (
+            <LocationPrompt />
+          ) : loading ? (
+            <div className="flex items-center justify-center py-16 text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin" />
+            </div>
+          ) : feed.length === 0 ? (
+            <EmptyState
+              icon={Radar}
+              title="Nothing posted nearby yet"
+              description={`No open tasks within ${radiusKm} km right now. Post one, or check back — new tasks appear here the moment someone nearby posts them.`}
+              action={<Button asChild variant="gradient"><Link to="/create-task"><Plus className="h-4 w-4" /> Post a task</Link></Button>}
+            />
+          ) : (
+            <Stagger className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {feed.slice(0, 6).map((task) => (
+                <Reveal key={task.id}><TaskCard task={task} /></Reveal>
+              ))}
+            </Stagger>
+          )}
+        </section>
+
+        <div className="mt-10 grid gap-6 lg:grid-cols-3">
+          {/* People nearby */}
+          <section className="lg:col-span-2">
+            <SectionHeading
+              title="Verified people around you"
+              action={<Button asChild variant="ghost" size="sm"><Link to="/freelancers">See all <ArrowRight className="h-4 w-4" /></Link></Button>}
+            />
+            {nearbyPeople.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border bg-surface-1/40 px-5 py-10 text-center text-sm text-muted-foreground">
+                Nobody approved nearby yet. Anyone who signs up within {radiusKm} km and clears
+                admin approval shows up here.
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {nearbyPeople.slice(0, 4).map((person) => (
+                  <Link key={person.id} to={`/profile/${person.id}`} className="card-interactive flex items-center gap-3 p-4">
+                    <Avatar user={person} size={44} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="truncate font-semibold text-foreground">{person.name}</p>
+                        <VerifiedBadge verified={person.verified} />
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {person.headline ?? person.skills.slice(0, 2).join(", ")}
+                      </p>
+                      <div className="mt-1 flex items-center gap-2">
+                        <RatingStars value={person.rating} count={person.reviewCount} />
+                        <span className="inline-flex items-center gap-0.5 text-xs text-primary">
+                          <MapPin className="h-3 w-3" /> {person.distanceLabel}
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Activity */}
+          <section>
+            <SectionHeading title="Recent activity" />
+            <div className="card-interactive divide-y divide-border p-0">
+              {notifications.length === 0 && (
+                <p className="px-5 py-10 text-center text-sm text-muted-foreground">Nothing yet.</p>
+              )}
+              {notifications.slice(0, 7).map((n) => (
+                <div key={n.id} className="px-5 py-3.5">
+                  <p className="text-sm font-medium text-foreground">{n.title}</p>
+                  <p className="truncate text-xs text-muted-foreground">{n.body}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground/70">{timeAgo(n.createdAt)}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      </div>
+    </PageTransition>
   );
 }

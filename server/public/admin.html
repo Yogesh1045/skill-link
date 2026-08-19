@@ -1,0 +1,810 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SKILL LINK — Admin</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>" />
+<style>
+  /* Same palette as the app, so the two obviously belong together —
+     but this page is deliberately its own thing, with its own sign-in. */
+  :root {
+    --bg: #08090D; --s1: #0F1116; --s2: #15181F; --s3: #1E222B;
+    --text: #F7F9FC; --muted: #9199AB; --faint: #5C6478;
+    --primary: #0AD9F5; --violet: #9A6BF5;
+    --success: #15D68E; --warning: #F5A524; --danger: #F04248;
+    --border: #232733; --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text); min-height: 100vh;
+    font: 15px/1.55 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(55rem 35rem at 10% -10%, rgba(10,217,245,.10), transparent 60%),
+      radial-gradient(45rem 30rem at 90% 0%, rgba(154,107,245,.10), transparent 60%);
+  }
+  #app { position: relative; z-index: 1; }
+
+  h1, h2, h3 { letter-spacing: -.02em; font-weight: 800; }
+  a { color: var(--primary); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px 80px; }
+  .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+
+  .card {
+    background: var(--s1); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+  }
+  .card + .card { margin-top: 14px; }
+
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .between { justify-content: space-between; }
+  .grow { flex: 1; min-width: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .faint { color: var(--faint); font-size: 12px; }
+  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  input, textarea, select {
+    width: 100%; background: var(--s2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 13px; font: inherit; font-size: 15px; outline: none;
+  }
+  input:focus, textarea:focus { border-color: rgba(10,217,245,.55); }
+  textarea { resize: vertical; min-height: 62px; }
+
+  button {
+    font: inherit; font-weight: 700; font-size: 14px; cursor: pointer;
+    border-radius: 10px; padding: 10px 16px; border: 1px solid transparent;
+    background: var(--primary); color: #04121A; transition: opacity .15s, transform .08s;
+  }
+  button:hover:not(:disabled) { opacity: .9; }
+  button:active:not(:disabled) { transform: translateY(1px); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--muted); border-color: transparent; }
+  button.outline { background: transparent; color: var(--text); border-color: var(--border); }
+  button.danger { background: transparent; color: var(--danger); border-color: rgba(240,66,72,.45); }
+  button.success { background: var(--success); color: #04121A; }
+  button.sm { padding: 7px 12px; font-size: 13px; }
+
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 700;
+    border: 1px solid; border-radius: 999px; padding: 3px 9px;
+  }
+
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0 18px; }
+  .tabs button {
+    background: var(--s1); color: var(--muted); border-color: var(--border);
+  }
+  .tabs button[aria-selected="true"] {
+    background: rgba(10,217,245,.12); color: var(--primary); border-color: rgba(10,217,245,.45);
+  }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { background: var(--s1); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .stat b { display: block; font-size: 26px; font-weight: 800; margin-top: 4px; }
+
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 16px; }
+  .field b { display: block; font-weight: 700; margin-top: 2px; word-break: break-word; }
+
+  .files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .files a {
+    display: flex; align-items: center; gap: 6px; text-decoration: none;
+    background: var(--s2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 12px; color: var(--text); font-size: 13px;
+  }
+  .files a:hover { border-color: rgba(10,217,245,.5); }
+  .files img { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip {
+    background: rgba(10,217,245,.10); color: var(--primary);
+    border: 1px solid rgba(10,217,245,.28); border-radius: 999px;
+    padding: 3px 10px; font-size: 12px; font-weight: 600;
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th {
+    text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); padding: 10px 12px; background: var(--s2);
+  }
+  td { padding: 11px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+  .scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+
+  .empty {
+    text-align: center; padding: 56px 20px; color: var(--muted);
+    border: 1px dashed var(--border); border-radius: var(--radius);
+  }
+
+  .otp { font-family: ui-monospace, monospace; font-size: 19px; font-weight: 800; letter-spacing: 5px; color: var(--primary); }
+  .otp.dead { color: var(--faint); text-decoration: line-through; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    background: var(--s3); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 18px; font-size: 14px; font-weight: 600; z-index: 50;
+    box-shadow: 0 14px 40px rgba(0,0,0,.6);
+  }
+  .toast.err { border-color: rgba(240,66,72,.5); color: #FFB4B6; }
+  .toast.ok { border-color: rgba(21,214,142,.5); color: #9CF0CE; }
+
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--primary), var(--violet)); font-size: 21px;
+  }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .dot.on { background: var(--success); box-shadow: 0 0 0 0 rgba(21,214,142,.6); animation: pulse 2s infinite; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(21,214,142,.55); }
+    70% { box-shadow: 0 0 0 9px rgba(21,214,142,0); }
+    100% { box-shadow: 0 0 0 0 rgba(21,214,142,0); }
+  }
+</style>
+</head>
+<body>
+<div id="app"><div class="center"><p class="muted">Loading…</p></div></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+/* ==================================================================
+   SKILL LINK — Admin console.
+
+   A page of its own, served straight off the server, with its own sign-in.
+   It is not part of the marketplace app: the only people who can load
+   anything here are accounts flagged as admin, checked again on the server
+   for every single request.
+
+   The job it exists for: an acceptor submits their qualification, Aadhaar
+   and licences, that submission lands in Pending, and nothing lets them
+   accept a task until the button below is pressed.
+   ================================================================== */
+
+const API = "/api";
+const TOKEN_KEY = "skilllink.admin.token";
+
+let token = localStorage.getItem(TOKEN_KEY);
+let me = null;
+let socket = null;
+let tab = "pending";
+/* Phone + OTP is the default way in. There is no SMS gateway on a laptop, so
+   the code comes straight back and is pre-filled below — which makes this the
+   shortest path for an admin who never set a memorable password. */
+let signIn = { mode: "otp", phone: "", devCode: null, stage: "phone" };
+
+/* ---------------------------------------------------------------- */
+/* Plumbing                                                          */
+/* ---------------------------------------------------------------- */
+
+async function call(method, path, body) {
+  const res = await fetch(API + path, {
+    method,
+    headers: {
+      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || ("Request failed (" + res.status + ")"));
+  return json;
+}
+
+function toast(message, kind) {
+  const el = document.createElement("div");
+  el.className = "toast " + (kind || "");
+  el.textContent = message;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+const esc = (value) =>
+  String(value ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const when = (value) => {
+  if (!value) return "—";
+  const seconds = Math.round((Date.now() - new Date(value)) / 1000);
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return Math.round(seconds / 60) + "m ago";
+  if (seconds < 86400) return Math.round(seconds / 3600) + "h ago";
+  return new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+};
+
+const money = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
+
+function badge(text, colour) {
+  return '<span class="badge" style="color:' + colour + ';background:' + colour +
+    '1f;border-color:' + colour + '55">' + esc(text) + "</span>";
+}
+
+const statusColour = {
+  pending: "#F5A524", approved: "#15D68E", rejected: "#F04248",
+  details_required: "#9199AB", not_required: "#5C6478",
+  open: "#15D68E", assigned: "#9A6BF5", in_progress: "#0AD9F5",
+  awaiting_payment: "#F5A524", completed: "#9199AB", cancelled: "#F04248",
+};
+
+/* ---------------------------------------------------------------- */
+/* Sign in — this page's own gate                                    */
+/* ---------------------------------------------------------------- */
+
+function renderLogin(error) {
+  const otpStage = signIn.mode === "otp" && signIn.stage === "otp";
+
+  document.getElementById("app").innerHTML =
+    '<div class="center"><div style="width:100%;max-width:420px">' +
+      '<div class="brand" style="justify-content:center;margin-bottom:18px">' +
+        '<div class="logo">⚡</div>' +
+        '<div><h1 style="font-size:20px">SKILL LINK</h1>' +
+        '<p class="faint">Admin console</p></div>' +
+      "</div>" +
+      '<div class="card">' +
+        "<h2 style=\"font-size:18px\">Admin sign in</h2>" +
+        '<p class="muted" style="margin:6px 0 18px">' +
+          "Only accounts marked as admin can open this page." +
+        "</p>" +
+        (signIn.mode === "password"
+          ? '<div><label for="id">Email, username or phone</label>' +
+            '<input id="id" autocomplete="username" placeholder="you@example.com" />' +
+            '<label for="pw" style="margin-top:14px">Password</label>' +
+            '<input id="pw" type="password" autocomplete="current-password" placeholder="••••••" />' +
+            (error ? '<p style="color:var(--danger);font-size:13px;margin-top:10px">' + esc(error) + "</p>" : "") +
+            '<button id="go" style="width:100%;margin-top:18px">Sign in</button>' +
+            '<p style="text-align:center;margin-top:14px"><button class="ghost" id="switch">Use my phone number instead</button></p>' +
+            "</div>"
+          : otpStage
+            ? '<div>' +
+              '<p class="muted">' +
+                esc(signIn.delivery || "Code sent to +91 " + signIn.phone) +
+              "</p>" +
+              (signIn.devCode
+                ? '<div style="margin:12px 0;padding:12px;border-radius:10px;background:rgba(10,217,245,.10);border:1px solid rgba(10,217,245,.35)">' +
+                  '<div class="otp">' + esc(signIn.devCode) + "</div>" +
+                  '<p class="faint" style="margin-top:4px">Shown here and in the server terminal — a local server can\'t send SMS.</p>' +
+                  "</div>"
+                : "") +
+              '<label for="code">6-digit code</label>' +
+              /* Pre-filled: the code is right there on screen, so making
+                 someone copy it across by hand would be theatre. */
+              '<input id="code" inputmode="numeric" maxlength="6" value="' + esc(signIn.devCode || "") +
+                '" placeholder="······" style="text-align:center;font-size:22px;letter-spacing:8px" />' +
+              (error ? '<p style="color:var(--danger);font-size:13px;margin-top:10px">' + esc(error) + "</p>" : "") +
+              '<button id="go" style="width:100%;margin-top:18px">Verify &amp; open admin</button>' +
+              '<p style="text-align:center;margin-top:14px"><button class="ghost" id="switch">Start again</button></p>' +
+              "</div>"
+            : '<div><label for="phone">Your mobile number</label>' +
+              '<input id="phone" inputmode="numeric" maxlength="10" placeholder="9876543210" />' +
+              '<p class="faint" style="margin-top:6px">The number on your admin account. The next screen says where the code went — your inbox or phone if a provider is set up, otherwise it appears right there.</p>' +
+              (error ? '<p style="color:var(--danger);font-size:13px;margin-top:10px">' + esc(error) + "</p>" : "") +
+              '<button id="go" style="width:100%;margin-top:18px">Continue</button>' +
+              '<p style="text-align:center;margin-top:14px"><button class="ghost" id="switch">Use a password instead</button></p>' +
+              "</div>") +
+      "</div>" +
+      '<p class="faint" style="text-align:center;margin-top:16px">' +
+        "This page is only for approvals. " +
+        '<a href="/">Go to the marketplace →</a>' +
+      "</p>" +
+    "</div></div>";
+
+  const go = document.getElementById("go");
+  const switcher = document.getElementById("switch");
+
+  switcher.onclick = () => {
+    signIn = signIn.mode === "password"
+      ? { mode: "otp", phone: "", devCode: null, stage: "phone" }
+      : { mode: "password", phone: "", devCode: null, stage: "phone" };
+    renderLogin();
+  };
+
+  const submit = async () => {
+    go.disabled = true;
+    try {
+      if (signIn.mode === "password") {
+        const result = await call("POST", "/auth/login", {
+          identifier: document.getElementById("id").value.trim(),
+          password: document.getElementById("pw").value,
+        });
+        await adopt(result);
+      } else if (signIn.stage === "phone") {
+        const phone = document.getElementById("phone").value.replace(/\D/g, "").slice(0, 10);
+        const result = await call("POST", "/auth/request-otp", { phone });
+        if (!result.registered) throw new Error("No account exists for that number.");
+        // The server is the only thing that knows where the code actually went
+        // — terminal, inbox, or handset — so repeat its own sentence rather
+        // than guessing here and being wrong the moment a provider is added.
+        signIn = {
+          mode: "otp",
+          phone,
+          devCode: result.devCode,
+          delivery: result.delivery,
+          stage: "otp",
+        };
+        renderLogin();
+        return;
+      } else {
+        const result = await call("POST", "/auth/verify-otp", {
+          phone: signIn.phone,
+          code: document.getElementById("code").value.trim(),
+        });
+        await adopt(result);
+      }
+    } catch (err) {
+      renderLogin(err.message);
+    }
+  };
+
+  go.onclick = submit;
+  ["id", "pw", "phone", "code"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.onkeydown = (e) => { if (e.key === "Enter") submit(); };
+  });
+
+  const first = document.getElementById(signIn.mode === "password" ? "id" : otpStage ? "code" : "phone");
+  if (first) first.focus();
+}
+
+async function adopt(result) {
+  // Being signed in is not enough — this page is for admins only, and the
+  // server enforces the same rule on every /api/admin call.
+  if (!result.user?.isAdmin) {
+    throw new Error("That account isn't an admin. Ask the platform owner to promote it.");
+  }
+  token = result.token;
+  me = result.user;
+  localStorage.setItem(TOKEN_KEY, token);
+  connectLive();
+  render();
+}
+
+function signOut() {
+  call("POST", "/auth/logout").catch(() => {});
+  localStorage.removeItem(TOKEN_KEY);
+  token = null; me = null;
+  socket?.disconnect(); socket = null;
+  signIn = { mode: "password", phone: "", devCode: null, stage: "phone" };
+  renderLogin();
+}
+
+/* ---------------------------------------------------------------- */
+/* Live updates                                                      */
+/* ---------------------------------------------------------------- */
+
+function connectLive() {
+  socket?.disconnect();
+  socket = io({ auth: { token } });
+
+  // A submission arriving while this page is open should appear on its own —
+  // that is the whole point of an approvals desk.
+  socket.on("verification:submitted", (payload) => {
+    toast((payload?.user?.name || "Someone") + " submitted their details", "ok");
+    if (tab === "pending") render();
+  });
+  socket.on("report:new", () => {
+    toast("New scam / fraud report filed", "err");
+    if (tab === "reports") render();
+  });
+  socket.on("connect", () => updateLiveDot(true));
+  socket.on("disconnect", () => updateLiveDot(false));
+}
+
+function updateLiveDot(on) {
+  const dot = document.querySelector(".dot");
+  if (dot) dot.className = "dot" + (on ? " on" : "");
+}
+
+/* ---------------------------------------------------------------- */
+/* Shell                                                             */
+/* ---------------------------------------------------------------- */
+
+const TABS = [
+  { key: "pending", label: "Pending approvals" },
+  { key: "approved", label: "Approved" },
+  { key: "rejected", label: "Rejected" },
+  { key: "users", label: "All users" },
+  { key: "reports", label: "Reports" },
+  { key: "tasks", label: "Tasks" },
+  { key: "otp", label: "OTP log" },
+];
+
+async function render() {
+  const app = document.getElementById("app");
+
+  let stats = {};
+  try {
+    stats = (await call("GET", "/admin/overview")).stats;
+  } catch (err) {
+    if (/admin/i.test(err.message) || /sign in/i.test(err.message)) {
+      localStorage.removeItem(TOKEN_KEY);
+      token = null;
+      renderLogin(err.message);
+      return;
+    }
+  }
+
+  app.innerHTML =
+    '<div class="wrap">' +
+      '<div class="row between" style="margin-bottom:22px">' +
+        '<div class="brand">' +
+          '<div class="logo">⚡</div>' +
+          '<div><h1 style="font-size:21px">SKILL LINK Admin</h1>' +
+          '<p class="faint">Signed in as ' + esc(me.name) + " · +91 " + esc(me.phone) + "</p></div>" +
+        "</div>" +
+        '<div class="row">' +
+          '<span class="live"><span class="dot on"></span>live</span>' +
+          '<button class="outline sm" id="refresh">Refresh</button>' +
+          '<button class="ghost sm" id="signout">Sign out</button>' +
+        "</div>" +
+      "</div>" +
+
+      '<div class="stats">' +
+        stat("Awaiting approval", stats.pendingApprovals, "var(--warning)") +
+        stat("Approved acceptors", stats.approvedAcceptors, "var(--success)") +
+        stat("Users", stats.users, "var(--primary)") +
+        stat("Open reports", stats.openReports, "var(--danger)") +
+        stat("Active tasks", stats.activeTasks, "var(--violet)") +
+        stat("Held in escrow", money(stats.escrowHeld || 0), "var(--warning)") +
+      "</div>" +
+
+      '<div class="tabs">' +
+        TABS.map((t) =>
+          '<button data-tab="' + t.key + '" aria-selected="' + (tab === t.key) + '">' +
+            esc(t.label) +
+            (t.key === "pending" && stats.pendingApprovals ? " (" + stats.pendingApprovals + ")" : "") +
+            (t.key === "reports" && stats.openReports ? " (" + stats.openReports + ")" : "") +
+          "</button>").join("") +
+      "</div>" +
+
+      '<div id="panel"><p class="muted">Loading…</p></div>' +
+    "</div>";
+
+  document.getElementById("refresh").onclick = render;
+  document.getElementById("signout").onclick = signOut;
+  app.querySelectorAll("[data-tab]").forEach((button) => {
+    button.onclick = () => { tab = button.dataset.tab; render(); };
+  });
+
+  renderPanel();
+}
+
+function stat(label, value, colour) {
+  return '<div class="stat"><span class="muted">' + esc(label) + "</span>" +
+    '<b style="color:' + colour + '">' + esc(value ?? 0) + "</b></div>";
+}
+
+async function renderPanel() {
+  const panel = document.getElementById("panel");
+  try {
+    if (tab === "pending" || tab === "approved" || tab === "rejected") await renderApprovals(panel, tab);
+    else if (tab === "users") await renderUsers(panel);
+    else if (tab === "reports") await renderReports(panel);
+    else if (tab === "tasks") await renderTasks(panel);
+    else if (tab === "otp") await renderOtp(panel);
+  } catch (err) {
+    panel.innerHTML = '<div class="empty">' + esc(err.message) + "</div>";
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Approvals — what this page is for                                 */
+/* ---------------------------------------------------------------- */
+
+async function renderApprovals(panel, status) {
+  const { users } = await call("GET", "/admin/verifications?status=" + status);
+
+  if (!users.length) {
+    panel.innerHTML = '<div class="empty">' +
+      (status === "pending"
+        ? "<h3>Nothing waiting</h3><p style=\"margin-top:8px\">When somebody signs up to accept tasks, their qualification, Aadhaar and licences land here for you to check.</p>"
+        : "<h3>Nothing here</h3><p style=\"margin-top:8px\">No submissions with that status.</p>") +
+      "</div>";
+    return;
+  }
+
+  panel.innerHTML = users.map(submissionCard).join("");
+
+  panel.querySelectorAll("[data-approve]").forEach((button) => {
+    button.onclick = () => decide(button.dataset.approve, "approve");
+  });
+  panel.querySelectorAll("[data-reject]").forEach((button) => {
+    button.onclick = () => decide(button.dataset.reject, "reject");
+  });
+}
+
+function submissionCard(user) {
+  const v = user.verification || {};
+  const licences = v.licences || [];
+  const links = Object.entries(user.links || {}).filter(([, value]) => value);
+
+  return '<div class="card">' +
+    '<div class="row between">' +
+      "<div>" +
+        '<div class="row" style="gap:8px">' +
+          "<h2 style=\"font-size:18px\">" + esc(user.name) + "</h2>" +
+          badge(v.status || "—", statusColour[v.status] || "#9199AB") +
+          (user.banned ? badge("Banned", "#F04248") : "") +
+          (user.strikes ? badge(user.strikes + " strike(s)", "#F04248") : "") +
+        "</div>" +
+        '<p class="muted">@' + esc(user.username) + " · submitted " + when(v.submittedAt) + "</p>" +
+      "</div>" +
+      '<span class="muted">★ ' + Number(user.rating || 5).toFixed(1) + "</span>" +
+    "</div>" +
+
+    '<div class="fields">' +
+      field("Phone", "+91 " + user.phone) +
+      field("Email", user.email) +
+      field("Qualification", v.qualification || "—") +
+      /* The full Aadhaar, because checking it against the name is the job. */
+      field("Aadhaar", v.aadhaar || "—") +
+    "</div>" +
+
+    (v.experience
+      ? '<div style="margin-top:16px"><span class="muted">Experience</span>' +
+        "<p style=\"margin-top:3px\">" + esc(v.experience) + "</p></div>"
+      : "") +
+
+    (user.skills?.length
+      ? '<div style="margin-top:16px"><span class="muted">Skills</span>' +
+        '<div class="chips">' + user.skills.map((s) => '<span class="chip">' + esc(s) + "</span>").join("") + "</div></div>"
+      : "") +
+
+    (licences.length
+      ? '<div style="margin-top:16px"><span class="muted">Licences &amp; certificates (' + licences.length + ")</span>" +
+        '<div class="files">' + licences.map((l) =>
+          '<a href="' + esc(l.fileUrl) + '" target="_blank" rel="noreferrer">' +
+            (/\.(jpe?g|png|gif|webp|heic)$/i.test(l.fileUrl)
+              ? '<img src="' + esc(l.fileUrl) + '" alt="" />'
+              : "📄") +
+            "<span>" + esc(l.title) + "</span>" +
+          "</a>").join("") + "</div></div>"
+      : '<p class="faint" style="margin-top:16px">No licence files uploaded.</p>') +
+
+    (links.length
+      ? '<div class="files" style="margin-top:12px">' + links.map(([key, value]) =>
+          '<a href="' + esc(value) + '" target="_blank" rel="noreferrer">' + esc(key) + " ↗</a>").join("") + "</div>"
+      : "") +
+
+    (v.adminNote ? '<p class="muted" style="margin-top:14px">Your note: ' + esc(v.adminNote) + "</p>" : "") +
+
+    (v.status === "pending"
+      ? '<div style="margin-top:18px;border-top:1px solid var(--border);padding-top:16px">' +
+        '<textarea id="note-' + user.id + '" placeholder="Note for them (required if you send it back)"></textarea>' +
+        '<div class="row" style="margin-top:12px">' +
+          '<button class="success" data-approve="' + user.id + '">Approve — they can accept tasks</button>' +
+          '<button class="danger" data-reject="' + user.id + '">Send back</button>' +
+        "</div></div>"
+      : v.reviewedAt
+        ? '<p class="faint" style="margin-top:14px">Reviewed ' + when(v.reviewedAt) + " by " + esc(v.reviewedBy || "—") + "</p>"
+        : "") +
+  "</div>";
+}
+
+function field(label, value) {
+  return '<div class="field"><span class="muted">' + esc(label) + "</span><b>" + esc(value) + "</b></div>";
+}
+
+async function decide(userId, decision) {
+  const note = document.getElementById("note-" + userId)?.value ?? "";
+  if (decision === "reject" && !note.trim()) {
+    toast("Add a note so they know what to fix.", "err");
+    return;
+  }
+  try {
+    await call("POST", "/admin/verifications/" + userId + "/" + decision, { note });
+    toast(decision === "approve" ? "Approved — they can accept tasks now" : "Sent back for changes", "ok");
+    render();
+  } catch (err) {
+    toast(err.message, "err");
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Users                                                             */
+/* ---------------------------------------------------------------- */
+
+async function renderUsers(panel) {
+  const { users } = await call("GET", "/admin/users");
+
+  panel.innerHTML =
+    '<div class="card" style="margin-bottom:14px">' +
+      '<input id="search" placeholder="Search by name, username, email or phone…" />' +
+    "</div>" +
+    '<div class="scroll"><table><thead><tr>' +
+      "<th>Person</th><th>Role</th><th>Status</th><th>Rating</th><th>Strikes</th><th></th>" +
+    "</tr></thead><tbody id=\"rows\">" + users.map(userRow).join("") + "</tbody></table></div>";
+
+  wireUserRows(panel);
+
+  const search = document.getElementById("search");
+  let timer;
+  search.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const result = await call("GET", "/admin/users?q=" + encodeURIComponent(search.value));
+      document.getElementById("rows").innerHTML = result.users.map(userRow).join("");
+      wireUserRows(panel);
+    }, 250);
+  };
+}
+
+function userRow(user) {
+  return "<tr>" +
+    "<td><b>" + esc(user.name) + "</b><br /><span class=\"faint\">+91 " + esc(user.phone) + "</span></td>" +
+    "<td>" + esc(user.role || "—") + "</td>" +
+    "<td>" + (user.banned
+      ? badge("Banned", "#F04248")
+      : badge(user.verification?.status || "—", statusColour[user.verification?.status] || "#9199AB")) + "</td>" +
+    "<td>★ " + Number(user.rating || 5).toFixed(1) + "</td>" +
+    "<td>" + (user.strikes || 0) + "</td>" +
+    '<td style="text-align:right;white-space:nowrap">' +
+      (user.banned
+        ? '<button class="outline sm" data-unban="' + user.id + '">Unban</button>'
+        : '<button class="ghost sm" data-strike="' + user.id + '">Strike</button>' +
+          '<button class="danger sm" data-ban="' + user.id + '" style="margin-left:6px">Ban</button>') +
+    "</td></tr>";
+}
+
+function wireUserRows(panel) {
+  panel.querySelectorAll("[data-strike]").forEach((b) => {
+    b.onclick = async () => {
+      await call("POST", "/admin/users/" + b.dataset.strike + "/strike", { reason: "Admin action" });
+      toast("Strike applied", "ok");
+      render();
+    };
+  });
+  panel.querySelectorAll("[data-ban]").forEach((b) => {
+    b.onclick = async () => {
+      const reason = prompt("Reason for the ban (they'll see this):");
+      if (!reason) return;
+      await call("POST", "/admin/users/" + b.dataset.ban + "/ban", { reason });
+      toast("Account banned", "ok");
+      render();
+    };
+  });
+  panel.querySelectorAll("[data-unban]").forEach((b) => {
+    b.onclick = async () => {
+      await call("POST", "/admin/users/" + b.dataset.unban + "/unban");
+      toast("Account restored", "ok");
+      render();
+    };
+  });
+}
+
+/* ---------------------------------------------------------------- */
+/* Reports                                                           */
+/* ---------------------------------------------------------------- */
+
+async function renderReports(panel) {
+  const { reports } = await call("GET", "/admin/reports");
+
+  if (!reports.length) {
+    panel.innerHTML = '<div class="empty"><h3>No reports</h3>' +
+      '<p style="margin-top:8px">Too-late and scam/fraud reports filed by people on a task appear here.</p></div>';
+    return;
+  }
+
+  panel.innerHTML = reports.map((report) =>
+    '<div class="card">' +
+      '<div class="row between">' +
+        "<div class=\"row\" style=\"gap:8px\">" +
+          badge(report.kind === "scam" ? "Scam / fraud" : "Too late", report.kind === "scam" ? "#F04248" : "#F5A524") +
+          badge(report.status, report.status === "open" ? "#0AD9F5" : "#9199AB") +
+        "</div>" +
+        '<span class="faint">' + when(report.createdAt) + "</span>" +
+      "</div>" +
+      '<p style="margin-top:12px"><b>' + esc(report.reporter?.name || "—") + "</b> reported <b>" +
+        esc(report.accused?.name || "—") + "</b>" +
+        (report.task ? " on “" + esc(report.task.title) + "”" : "") + "</p>" +
+      (report.reason
+        ? '<p class="muted" style="margin-top:10px;background:var(--s2);padding:12px;border-radius:10px">' +
+          esc(report.reason) + "</p>"
+        : "") +
+      (report.outcome ? '<p class="faint" style="margin-top:10px">Outcome: ' + esc(report.outcome) + "</p>" : "") +
+      (report.status === "open"
+        ? '<div class="row" style="margin-top:14px">' +
+          '<button class="danger" data-uphold="' + report.id + '">Uphold — apply a strike</button>' +
+          '<button class="ghost" data-dismiss="' + report.id + '">Dismiss</button>' +
+          "</div>"
+        : "") +
+    "</div>").join("");
+
+  panel.querySelectorAll("[data-uphold]").forEach((b) => {
+    b.onclick = async () => {
+      const result = await call("POST", "/admin/reports/" + b.dataset.uphold + "/resolve", { action: "strike" });
+      toast(result.report.outcome || "Strike applied", "ok");
+      render();
+    };
+  });
+  panel.querySelectorAll("[data-dismiss]").forEach((b) => {
+    b.onclick = async () => {
+      await call("POST", "/admin/reports/" + b.dataset.dismiss + "/resolve", {
+        action: "dismiss", note: "No action needed after review.",
+      });
+      toast("Report dismissed", "ok");
+      render();
+    };
+  });
+}
+
+/* ---------------------------------------------------------------- */
+/* Tasks                                                             */
+/* ---------------------------------------------------------------- */
+
+async function renderTasks(panel) {
+  const { tasks } = await call("GET", "/admin/tasks");
+
+  if (!tasks.length) {
+    panel.innerHTML = '<div class="empty"><h3>No tasks yet</h3></div>';
+    return;
+  }
+
+  panel.innerHTML = '<div class="scroll"><table><thead><tr>' +
+    "<th>Task</th><th>Poster → Acceptor</th><th>Status</th><th>Steps</th><th>Late</th><th>Budget</th>" +
+    "</tr></thead><tbody>" +
+    tasks.map((task) =>
+      "<tr><td><b>" + esc(task.title) + "</b><br /><span class=\"faint\">" + esc(task.tag) +
+        " · " + when(task.createdAt) + "</span></td>" +
+      "<td>" + esc(task.poster) + (task.acceptor ? " → " + esc(task.acceptor) : "") + "</td>" +
+      "<td>" + badge(task.status.replace("_", " "), statusColour[task.status] || "#9199AB") + "</td>" +
+      "<td>" + (task.milestones ? task.approved + "/" + task.milestones : "—") + "</td>" +
+      "<td>" + (task.lateEvents
+        ? '<span style="color:var(--danger);font-weight:700">' + task.lateEvents + "</span>"
+        : "0") + "</td>" +
+      "<td>" + money(task.budget) +
+        (task.escrow?.funded && !task.escrow.releasedAt
+          ? '<br /><span class="faint" style="color:var(--warning)">in escrow</span>'
+          : "") + "</td></tr>").join("") +
+    "</tbody></table></div>";
+}
+
+/* ---------------------------------------------------------------- */
+/* OTP log                                                           */
+/* ---------------------------------------------------------------- */
+
+async function renderOtp(panel) {
+  const { codes } = await call("GET", "/admin/otp-log");
+
+  panel.innerHTML =
+    '<div class="card" style="margin-bottom:14px">' +
+      '<p class="muted">A server running on a laptop can\'t send SMS, so every code is ' +
+      "logged here and printed in the server terminal. Swap in an SMS provider and this tab becomes unnecessary.</p>" +
+    "</div>" +
+    (codes.length
+      ? '<div class="card" style="padding:0">' + codes.map((entry) =>
+          '<div class="row between" style="padding:12px 18px;border-bottom:1px solid var(--border)">' +
+            '<span class="muted">+91 ' + esc(entry.phone) + "</span>" +
+            '<span class="otp' + (entry.consumed || entry.expired ? " dead" : "") + '">' + esc(entry.code) + "</span>" +
+            '<span class="faint">' +
+              (entry.consumed ? "used" : entry.expired ? "expired" : "active") + " · " + when(entry.createdAt) +
+            "</span>" +
+          "</div>").join("") + "</div>"
+      : '<div class="empty">No codes yet.</div>');
+}
+
+/* ---------------------------------------------------------------- */
+/* Boot                                                              */
+/* ---------------------------------------------------------------- */
+
+(async function boot() {
+  if (!token) { renderLogin(); return; }
+  try {
+    const { user } = await call("GET", "/auth/me");
+    if (!user.isAdmin) throw new Error("That account isn't an admin.");
+    me = user;
+    connectLive();
+    render();
+  } catch (err) {
+    localStorage.removeItem(TOKEN_KEY);
+    token = null;
+    renderLogin(err.status === 401 ? null : err.message);
+  }
+})();
+</script>
+</body>
+</html>
