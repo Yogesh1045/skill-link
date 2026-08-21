@@ -1,0 +1,24 @@
+{
+  "name": "skill-link-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SKILL LINK local server — stores everything on this laptop's disk.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "check": "node src/check-delivery.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "multer": "^2.2.0",
+    "nodemailer": "^6.10.1",
+    "socket.io": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

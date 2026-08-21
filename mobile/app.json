@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "SKILL LINK",
+    "slug": "skill-link",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#08090D",
+    "splash": {
+      "backgroundColor": "#08090D",
+      "resizeMode": "contain"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "SKILL LINK shows tasks within 3 km of you. Others only ever see an approximate area, never your exact position.",
+        "NSCameraUsageDescription": "Take photos and videos as proof of task progress.",
+        "NSPhotoLibraryUsageDescription": "Attach photos and videos as proof of task progress.",
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+      }
+    },
+    "android": {
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE"
+      ],
+      "adaptiveIcon": { "backgroundColor": "#08090D" }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "SKILL LINK shows tasks within 3 km of you."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Attach photos as proof of task progress.",
+          "cameraPermission": "Take photos and videos as proof of task progress."
+        }
+      ]
+    ],
+    "extra": {
+      "//": "Leave blank to be asked for the server address on first launch.",
+      "apiUrl": ""
+    }
+  }
+}
