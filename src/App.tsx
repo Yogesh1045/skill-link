@@ -9,6 +9,7 @@ import { AppProvider } from "@/store/AppStore";
 import { AuthProvider, useAuth } from "@/auth/AuthStore";
 import { Layout } from "./components/Layout";
 import ChooseAccount from "./pages/auth/ChooseAccount";
+import SignIn from "./pages/auth/SignIn";
 import Onboarding from "./pages/auth/Onboarding";
 import Dashboard from "./pages/Dashboard";
 import CreateTask from "./pages/CreateTask";
@@ -64,6 +65,7 @@ function AuthGate() {
     );
   }
 
+  if (step === "signin") return <SignIn />;
   if (step === "choose") return <ChooseAccount />;
   if (step !== "ready") return <Onboarding />;
 

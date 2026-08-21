@@ -1,19 +1,26 @@
 import {
   createContext, useContext, useState, useCallback, useEffect, type ReactNode,
 } from "react";
-import { api, ApiError, getToken, setToken, type SwitchableAccount } from "@/lib/api";
+import {
+  api, ApiError, getToken, setToken,
+  type OtpChallenge, type SwitchableAccount,
+} from "@/lib/api";
 import { connectSocket, disconnectSocket, on } from "@/lib/socket";
 import type { Account, Role } from "@/lib/types";
 
 /* ==================================================================
    Auth state machine, backed by the real server.
 
-   choose → role → [provider_details → pending] → ready
+   signin → role → [provider_details → pending] → ready
 
-   The website has no login page. It lists the accounts on the server and you
-   pick one; the server mints a session for it without asking for proof.
-   Signing in properly — phone, OTP, one number one account — still exists, but
-   it now lives only in the phone app.
+   Signing in means a one-time code, the same gate the phone app goes through:
+   type a mobile number or an email already on an account, then the six digits
+   the server sent. Creating an account still happens only in the phone app —
+   this surface has no way to collect a username or a password.
+
+   The credential-free account switcher is still reachable from the sign-in
+   screen, because on a trusted LAN it is genuinely the faster way to hop
+   between a poster and an acceptor. It carries the same warning it always did.
 
    Everything past the first step is unchanged: the role gate, admin approval
    for anyone who wants to accept work, and the session token that every API
@@ -22,6 +29,7 @@ import type { Account, Role } from "@/lib/types";
 
 export type AuthStep =
   | "connecting"
+  | "signin"
   | "choose"
   | "role"
   | "provider_details"
@@ -50,7 +58,7 @@ export interface ProviderProfile {
 
 /** Where an account sits in the funnel, derived rather than stored twice. */
 function stepFor(account: Account | null): AuthStep {
-  if (!account) return "choose";
+  if (!account) return "signin";
   if (account.banned) return "banned";
   if (!account.role) return "role";
   // An admin who also signs up to accept work must never be parked on the
@@ -72,6 +80,17 @@ interface AuthContextValue {
   serverReachable: boolean;
   busy: boolean;
   isAuthenticated: boolean;
+
+  /** The challenge in flight, once a code has been sent. */
+  challenge: OtpChallenge | null;
+  /** Sends a code to a phone number or an email already on an account. */
+  sendOtp: (identifier: string) => Promise<boolean>;
+  /** Trades the code for a session. */
+  submitOtp: (code: string) => Promise<boolean>;
+  /** Drops the challenge and returns to the identifier field. */
+  restartSignIn: () => void;
+  /** Shows the LAN account switcher instead of the code flow. */
+  useAccountSwitcher: () => void;
 
   /** Everyone on this server, for the switcher to offer. */
   listAccounts: () => Promise<SwitchableAccount[]>;
@@ -108,6 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [serverReachable, setServerReachable] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
 
   const adopt = useCallback((next: Account) => {
     setAccount(next);
@@ -123,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!stored) {
         // Still worth checking the server is up, so the switcher can say so.
         try { await api.health(); } catch { if (!cancelled) setServerReachable(false); }
-        if (!cancelled) setStep("choose");
+        if (!cancelled) setStep("signin");
         return;
       }
       try {
@@ -140,7 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setToken(null);
         }
-        setStep("choose");
+        setStep("signin");
       }
     })();
     return () => { cancelled = true; };
@@ -172,6 +192,78 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [account?.id, adopt]);
 
   /* ---- Steps ---- */
+
+  /* ---- Signing in with a one-time code ---- */
+
+  /**
+   * An "@" is the only thing separating the two ways in. The server decides
+   * what each one means: a phone number can be brand new, an email has to
+   * already sit on an account.
+   */
+  const sendOtp = useCallback(async (identifier: string) => {
+    const value = identifier.trim();
+    if (!value) {
+      setError("Enter your mobile number or email.");
+      return false;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const issued = await api.auth.requestOtp(
+        value.includes("@") ? { email: value.toLowerCase() } : { phone: value },
+      );
+      setServerReachable(true);
+      setChallenge(issued);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't send the code.");
+      if (err instanceof ApiError && err.status === 0) setServerReachable(false);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const submitOtp = useCallback(async (code: string) => {
+    if (!challenge) return false;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.auth.verifyOtp(challenge.challenge, code.trim());
+
+      // A verified number with no account here is a dead end on the website:
+      // registration lives in the phone app, and this surface has no way to
+      // collect a username or a password.
+      if (!result.registered) {
+        setError(
+          "That number checks out, but no account here uses it. Create the account in the phone app first.",
+        );
+        return false;
+      }
+
+      setToken(result.token);
+      setChallenge(null);
+      adopt(result.user);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That code didn't work.");
+      if (err instanceof ApiError && err.status === 0) setServerReachable(false);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, [challenge, adopt]);
+
+  const restartSignIn = useCallback(() => {
+    setChallenge(null);
+    setError(null);
+  }, []);
+
+  const useAccountSwitcher = useCallback(() => {
+    setChallenge(null);
+    setError(null);
+    setStep("choose");
+  }, []);
 
   const listAccounts = useCallback(async () => {
     try {
@@ -335,13 +427,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setAccount(null);
     setError(null);
-    setStep("choose");
+    setChallenge(null);
+    setStep("signin");
   }, []);
 
   const value: AuthContextValue = {
     step, account, error, serverReachable, busy,
     isAuthenticated: step === "ready",
+    challenge,
     geolocationBlocked: typeof window !== "undefined" && !window.isSecureContext,
+    sendOtp, submitOtp, restartSignIn, useAccountSwitcher,
     listAccounts, signInAs,
     chooseRole, submitProviderProfile, refresh, shareLocation, setManualLocation, logout,
   };

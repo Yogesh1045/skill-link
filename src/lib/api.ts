@@ -95,10 +95,48 @@ export interface SwitchableAccount {
   banned: boolean;
 }
 
+/** What `/auth/request-otp` answers with — see the route for why it is shaped this way. */
+export interface OtpChallenge {
+  /** Present only when the number itself was typed; an email path withholds it. */
+  phone?: string;
+  phoneMasked: string;
+  /** The handle `/auth/verify-otp` wants back. */
+  challenge: string;
+  registered: boolean;
+  expiresAt: string;
+  sentBySms: boolean;
+  sentByEmail: boolean;
+  emailMasked: string | null;
+  /** Only ever set while no provider is actually delivering the code. */
+  devCode?: string;
+  /** A sentence about where the code went, or why it didn't. */
+  delivery: string;
+}
+
 export const api = {
   health: () => get<{ ok: boolean; users: number; tasks: number; online: number }>("/health"),
 
   auth: {
+    /**
+     * Sends a one-time code. A phone number is the identity; an email only
+     * works once it is already on an account, which is why the server answers
+     * an email with an opaque `challenge` and a masked hint rather than the
+     * number behind it.
+     */
+    requestOtp: (input: { phone: string } | { email: string }) =>
+      post<OtpChallenge>("/auth/request-otp", input as Record<string, unknown>),
+
+    /**
+     * Trades the code for a session. `registered: false` means the number is
+     * real but has no account here — the website cannot create one, so that
+     * case ends at a message pointing to the phone app.
+     */
+    verifyOtp: (challenge: string, code: string) =>
+      post<
+        | { registered: true; token: string; user: Account }
+        | { registered: false; signupTicket: string; phone: string }
+      >("/auth/verify-otp", { challenge, code, device: navigator.userAgent }),
+
     /** Every account on this server, for the switcher to list. */
     accounts: () => get<{ accounts: SwitchableAccount[] }>("/auth/accounts"),
 
