@@ -4,18 +4,21 @@ import { Zap } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
 /* Shared building blocks for the auth surface.                        */
-/* This surface is deliberately light (#FAFBFC) — it is the only part   */
-/* of the app that does not use the dark marketplace theme.            */
+/*                                                                     */
+/* These used to be a light-themed island — the one screen that did not */
+/* look like the rest of the app. They now read straight from the same  */
+/* CSS variables the marketplace uses, so the sign-in screen and the    */
+/* home screen cannot drift apart: retheme index.css and both follow.   */
 /* ------------------------------------------------------------------ */
 
 export const AUTH = {
-  bg: "#FAFBFC",
-  card: "#FFFFFF",
-  text: "#0F172A",
-  text2: "#475569",
-  primary: "#4F46E5",
-  input: "#F1F5F9",
-  border: "#E2E8F0",
+  bg: "hsl(var(--background))",
+  card: "hsl(var(--surface-1))",
+  text: "hsl(var(--foreground))",
+  text2: "hsl(var(--muted-foreground))",
+  primary: "hsl(var(--primary))",
+  input: "hsl(var(--input))",
+  border: "hsl(var(--border))",
 } as const;
 
 export function AuthShell({
@@ -26,11 +29,12 @@ export function AuthShell({
   wide?: boolean;
 }) {
   return (
-    // z-10 keeps this above the dark theme's fixed aurora wash on <body>.
-    <div
-      className="relative z-10 flex min-h-screen flex-col items-center justify-center px-4 py-8"
-      style={{ background: AUTH.bg }}
-    >
+    /*
+     * No background of its own. The body already paints the aurora wash every
+     * other screen sits on, and covering it here is exactly what made this
+     * surface feel like a different app; z-10 lifts the content above it.
+     */
+    <div className="relative z-10 flex min-h-screen flex-col items-center justify-center px-4 py-8">
       <motion.div
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
@@ -40,12 +44,16 @@ export function AuthShell({
         {/* Brand */}
         <div className="mb-6 flex flex-col items-center text-center">
           <div
-            className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl shadow-lg"
-            style={{ background: AUTH.primary, boxShadow: "0 10px 30px -8px rgba(79,70,229,0.5)" }}
+            className="glow-primary mb-3 flex h-14 w-14 items-center justify-center rounded-2xl"
+            style={{ background: "var(--gradient-brand)" }}
           >
-            <Zap className="h-7 w-7 text-white" fill="currentColor" />
+            <Zap
+              className="h-7 w-7"
+              style={{ color: "hsl(var(--primary-foreground))" }}
+              fill="currentColor"
+            />
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight" style={{ color: AUTH.text }}>
+          <h1 className="text-gradient font-display text-3xl font-extrabold tracking-tight">
             SKILL LINK
           </h1>
           <p className="text-sm" style={{ color: AUTH.text2 }}>
@@ -55,12 +63,8 @@ export function AuthShell({
 
         {/* Card */}
         <div
-          className="rounded-[20px] p-6 sm:p-8"
-          style={{
-            background: AUTH.card,
-            boxShadow: "0 4px 24px -4px rgba(15,23,42,0.08), 0 1px 3px rgba(15,23,42,0.04)",
-            border: `1px solid ${AUTH.border}`,
-          }}
+          className="glass rounded-[20px] p-6 sm:p-8"
+          style={{ boxShadow: "0 24px 60px -28px hsl(225 40% 2% / 0.95)" }}
         >
           {children}
         </div>
@@ -98,11 +102,11 @@ export const AuthInput = forwardRef<HTMLInputElement, React.InputHTMLAttributes<
     <input
       ref={ref}
       {...props}
-      className={`w-full rounded-2xl px-4 py-3.5 text-base outline-none transition-all placeholder:text-slate-400 focus:ring-2 ${className}`}
+      className={`w-full rounded-2xl px-4 py-3.5 text-base outline-none transition-all placeholder:text-muted-foreground/60 focus:ring-2 ${className}`}
       style={{
         background: AUTH.input,
         color: AUTH.text,
-        border: "1px solid transparent",
+        border: "1px solid hsl(var(--border))",
         // @ts-expect-error — custom property for the focus ring colour
         "--tw-ring-color": `${AUTH.primary}40`,
         ...style,
@@ -119,11 +123,11 @@ export function AuthTextarea({
   return (
     <textarea
       {...props}
-      className={`w-full resize-none rounded-2xl px-4 py-3.5 text-base outline-none transition-all placeholder:text-slate-400 focus:ring-2 ${className}`}
+      className={`w-full resize-none rounded-2xl px-4 py-3.5 text-base outline-none transition-all placeholder:text-muted-foreground/60 focus:ring-2 ${className}`}
       style={{
         background: AUTH.input,
         color: AUTH.text,
-        border: "1px solid transparent",
+        border: "1px solid hsl(var(--border))",
         // @ts-expect-error — custom property for the focus ring colour
         "--tw-ring-color": `${AUTH.primary}40`,
       }}
@@ -142,7 +146,7 @@ export function AuthButton({
     <button
       {...props}
       className={
-        "w-full rounded-2xl px-5 py-4 text-base font-bold transition-all duration-200 ease-out " +
+        "btn-sheen w-full rounded-2xl px-5 py-4 text-base font-bold transition-all duration-200 ease-out " +
         "hover:-translate-y-0.5 active:scale-[0.985] " +
         "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 " +
         className
@@ -150,9 +154,9 @@ export function AuthButton({
       style={
         isPrimary
           ? {
-              background: AUTH.primary,
-              color: "#FFFFFF",
-              boxShadow: props.disabled ? "none" : "0 10px 24px -8px rgba(79,70,229,0.55)",
+              background: "var(--gradient-brand)",
+              color: "hsl(var(--primary-foreground))",
+              boxShadow: props.disabled ? "none" : "0 14px 30px -12px hsl(var(--primary) / 0.6)",
             }
           : { background: "transparent", color: AUTH.primary }
       }
@@ -180,5 +184,5 @@ export function AuthLink({
 
 export function FieldError({ children }: { children: ReactNode }) {
   if (!children) return null;
-  return <p className="mt-1.5 text-sm font-medium text-red-600">{children}</p>;
+  return <p className="mt-1.5 text-sm font-medium text-destructive">{children}</p>;
 }

@@ -95,22 +95,9 @@ export interface SwitchableAccount {
   banned: boolean;
 }
 
-/** What `/auth/request-otp` answers with — see the route for why it is shaped this way. */
-export interface OtpChallenge {
-  /** Present only when the number itself was typed; an email path withholds it. */
-  phone?: string;
-  phoneMasked: string;
-  /** The handle `/auth/verify-otp` wants back. */
-  challenge: string;
-  registered: boolean;
-  expiresAt: string;
-  sentBySms: boolean;
-  sentByEmail: boolean;
-  emailMasked: string | null;
-  /** Only ever set while no provider is actually delivering the code. */
-  devCode?: string;
-  /** A sentence about where the code went, or why it didn't. */
-  delivery: string;
+/** What `/auth/providers` says this server can offer on the sign-in screen. */
+export interface AuthProviders {
+  google: { enabled: boolean; clientId: string | null };
 }
 
 export const api = {
@@ -118,24 +105,51 @@ export const api = {
 
   auth: {
     /**
-     * Sends a one-time code. A phone number is the identity; an email only
-     * works once it is already on an account, which is why the server answers
-     * an email with an opaque `challenge` and a masked hint rather than the
-     * number behind it.
+     * Signs in with a password. `identifier` is whatever the person typed —
+     * the server accepts a username, an email address or a phone number and
+     * works out which it is, so this screen does not have to guess.
      */
-    requestOtp: (input: { phone: string } | { email: string }) =>
-      post<OtpChallenge>("/auth/request-otp", input as Record<string, unknown>),
+    login: (identifier: string, password: string) =>
+      post<{ token: string; user: Account }>("/auth/login", {
+        identifier,
+        password,
+        device: navigator.userAgent,
+      }),
 
     /**
-     * Trades the code for a session. `registered: false` means the number is
-     * real but has no account here — the website cannot create one, so that
-     * case ends at a message pointing to the phone app.
+     * Creates an account outright — no code, nothing to verify first. The
+     * username and password ARE the account.
+     *
+     * `confirmPassword` is sent as well as checked in the form. The browser
+     * catches a mistype first, but the server is the part that cannot be
+     * skipped, and an account whose owner mistyped the password is an account
+     * nobody can open.
      */
-    verifyOtp: (challenge: string, code: string) =>
-      post<
-        | { registered: true; token: string; user: Account }
-        | { registered: false; signupTicket: string; phone: string }
-      >("/auth/verify-otp", { challenge, code, device: navigator.userAgent }),
+    signup: (input: {
+      username: string;
+      email: string;
+      password: string;
+      confirmPassword: string;
+      name?: string;
+    }) =>
+      post<{ token: string; user: Account }>("/auth/signup", {
+        ...input,
+        device: navigator.userAgent,
+      }),
+
+    /** Which sign-in options this server actually has configured. */
+    providers: () => get<AuthProviders>("/auth/providers"),
+
+    /**
+     * Hands Google's signed ID token to the server, which verifies it against
+     * Google's public keys and answers with a session. `created` is true when
+     * this was the account's first sign-in.
+     */
+    google: (credential: string) =>
+      post<{ token: string; user: Account; created: boolean }>("/auth/google", {
+        credential,
+        device: navigator.userAgent,
+      }),
 
     /** Every account on this server, for the switcher to list. */
     accounts: () => get<{ accounts: SwitchableAccount[] }>("/auth/accounts"),

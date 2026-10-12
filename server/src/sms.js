@@ -141,16 +141,31 @@ async function sendViaFast2Sms(phone, code) {
 /* Entry point                                                         */
 /* ------------------------------------------------------------------ */
 
-const banner = (phone, code, note) =>
-  `\n  ┌─────────────────────────────────────────────┐\n` +
-  `  │  SKILL LINK OTP                             │\n` +
-  `  │  Phone : +91 ${phone}                    │\n` +
-  `  │  Code  : ${code}                             │\n` +
-  `  │  ${note.padEnd(43)}│\n` +
-  `  └─────────────────────────────────────────────┘\n`;
+/**
+ * The box is drawn rather than typed out because the thing being named is no
+ * longer always a ten-digit phone number — an email signup prints an address,
+ * and hand-counted padding cannot line up behind both.
+ */
+const WIDTH = 43;
+const rule = (l, r) => `  ${l}${"─".repeat(WIDTH + 2)}${r}\n`;
+const row = (text) => `  │ ${String(text).slice(0, WIDTH).padEnd(WIDTH + 1)}│\n`;
 
-/** The terminal fallback, exported so email delivery can fall back to it too. */
-export const printOtp = (phone, code, note) => console.log(banner(phone, code, note));
+const banner = (label, code, note) =>
+  `\n${rule("┌", "┐")}` +
+  row("SKILL LINK OTP") +
+  row(`Sent to : ${label}`) +
+  row(`Code    : ${code}`) +
+  row(note) +
+  rule("└", "┘");
+
+/**
+ * The terminal fallback, exported so email delivery can fall back to it too.
+ *
+ * `subject` is a bare 10-digit phone number from the SMS paths and an email
+ * address from the website's email signup; both are printed as themselves.
+ */
+export const printOtp = (subject, code, note) =>
+  console.log(banner(/^\d{10}$/.test(String(subject)) ? `+91 ${subject}` : subject, code, note));
 
 /**
  * Hands the code to whichever gateway is configured. Never throws: if delivery

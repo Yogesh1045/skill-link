@@ -121,7 +121,7 @@ function AccountRow({
       ) : (
         <div
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
-          style={{ background: AUTH.primary, color: "#FFFFFF" }}
+          style={{ background: "var(--gradient-brand)", color: "hsl(var(--primary-foreground))" }}
         >
           <UserRound className="h-5 w-5" />
         </div>
@@ -154,13 +154,13 @@ function ServerDown() {
   return (
     <AuthShell>
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
           <ServerCrash className="h-7 w-7" />
         </div>
         <h2 className="text-xl font-bold" style={{ color: AUTH.text }}>Can't reach the server</h2>
         <p className="mt-2 text-sm" style={{ color: AUTH.text2 }}>
           SKILL LINK runs on a laptop on this network. Start it with{" "}
-          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">npm run server</code>{" "}
+          <code className="rounded bg-surface-3 px-1.5 py-0.5 font-mono text-xs">npm run server</code>{" "}
           and make sure this device is on the same Wi-Fi.
         </p>
         <div className="mt-6">

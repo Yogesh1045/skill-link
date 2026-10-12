@@ -3,7 +3,7 @@ import {
 } from "react";
 import {
   api, ApiError, getToken, setToken,
-  type OtpChallenge, type SwitchableAccount,
+  type SwitchableAccount, type AuthProviders,
 } from "@/lib/api";
 import { connectSocket, disconnectSocket, on } from "@/lib/socket";
 import type { Account, Role } from "@/lib/types";
@@ -81,16 +81,27 @@ interface AuthContextValue {
   busy: boolean;
   isAuthenticated: boolean;
 
-  /** The challenge in flight, once a code has been sent. */
-  challenge: OtpChallenge | null;
-  /** Sends a code to a phone number or an email already on an account. */
-  sendOtp: (identifier: string) => Promise<boolean>;
-  /** Trades the code for a session. */
-  submitOtp: (code: string) => Promise<boolean>;
-  /** Drops the challenge and returns to the identifier field. */
-  restartSignIn: () => void;
-  /** Shows the LAN account switcher instead of the code flow. */
+  /** Signs in with a username, email or phone number plus a password. */
+  login: (identifier: string, password: string) => Promise<boolean>;
+  /** Creates an account and signs straight into it. */
+  signup: (input: {
+    username: string;
+    email: string;
+    password: string;
+    confirmPassword: string;
+  }) => Promise<boolean>;
+  /** Clears whatever the last attempt complained about. */
+  clearError: () => void;
+  /** Shows the LAN account switcher instead of the sign-in form. */
   useAccountSwitcher: () => void;
+
+  /**
+   * The Google client id this server is configured with, or null when Google
+   * sign-in is switched off. The button renders only when this is set.
+   */
+  googleClientId: string | null;
+  /** Trades a Google ID token for a session, creating the account if needed. */
+  signInWithGoogle: (credential: string) => Promise<boolean>;
 
   /** Everyone on this server, for the switcher to offer. */
   listAccounts: () => Promise<SwitchableAccount[]>;
@@ -127,11 +138,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [serverReachable, setServerReachable] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
 
   const adopt = useCallback((next: Account) => {
     setAccount(next);
     setStep(stepFor(next));
+  }, []);
+
+  /* ---- Boot: what can this server actually offer? ---- */
+
+  /**
+   * Asked once, before anything is rendered. The client id lives in the
+   * server's .env, so a "Sign in with Google" button drawn before this answers
+   * would be a button that might have nothing behind it.
+   */
+  useEffect(() => {
+    let cancelled = false;
+    api.auth
+      .providers()
+      .then((p: AuthProviders) => {
+        if (!cancelled) setGoogleClientId(p.google.enabled ? p.google.clientId : null);
+      })
+      .catch(() => { /* no Google, no button — the code flow is unaffected */ });
+    return () => { cancelled = true; };
   }, []);
 
   /* ---- Boot: resume the stored session if there is one ---- */
@@ -196,71 +225,95 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /* ---- Signing in with a one-time code ---- */
 
   /**
-   * An "@" is the only thing separating the two ways in. The server decides
-   * what each one means: a phone number can be brand new, an email has to
-   * already sit on an account.
+   * Signing in. The server works out whether the identifier is a username, an
+   * email address or a phone number, so this does not have to care which.
    */
-  const sendOtp = useCallback(async (identifier: string) => {
-    const value = identifier.trim();
-    if (!value) {
-      setError("Enter your mobile number or email.");
+  const login = useCallback(async (identifier: string, password: string) => {
+    const who = identifier.trim();
+    if (!who || !password) {
+      setError("Enter your username and password.");
       return false;
     }
+
     setBusy(true);
     setError(null);
     try {
-      const issued = await api.auth.requestOtp(
-        value.includes("@") ? { email: value.toLowerCase() } : { phone: value },
-      );
+      const { token, user } = await api.auth.login(who, password);
+      setToken(token);
       setServerReachable(true);
-      setChallenge(issued);
+      adopt(user);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't send the code.");
+      setError(err instanceof Error ? err.message : "Could not sign in.");
       if (err instanceof ApiError && err.status === 0) setServerReachable(false);
       return false;
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [adopt]);
 
-  const submitOtp = useCallback(async (code: string) => {
-    if (!challenge) return false;
+  /**
+   * Creating an account. The two passwords are compared here as well as on the
+   * server — catching it in the browser means the person is told before a round
+   * trip, and the server check is the one that cannot be skipped.
+   *
+   * A new account has no role yet, so `adopt` lands it on the role screen and
+   * the rest of onboarding follows exactly as it does for every other door in.
+   */
+  const signup = useCallback(async (input: {
+    username: string;
+    email: string;
+    password: string;
+    confirmPassword: string;
+  }) => {
+    if (input.password !== input.confirmPassword) {
+      setError("Those two passwords don't match.");
+      return false;
+    }
+
     setBusy(true);
     setError(null);
     try {
-      const result = await api.auth.verifyOtp(challenge.challenge, code.trim());
-
-      // A verified number with no account here is a dead end on the website:
-      // registration lives in the phone app, and this surface has no way to
-      // collect a username or a password.
-      if (!result.registered) {
-        setError(
-          "That number checks out, but no account here uses it. Create the account in the phone app first.",
-        );
-        return false;
-      }
-
-      setToken(result.token);
-      setChallenge(null);
-      adopt(result.user);
+      const { token, user } = await api.auth.signup(input);
+      setToken(token);
+      setServerReachable(true);
+      adopt(user);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That code didn't work.");
+      setError(err instanceof Error ? err.message : "Could not create the account.");
       if (err instanceof ApiError && err.status === 0) setServerReachable(false);
       return false;
     } finally {
       setBusy(false);
     }
-  }, [challenge, adopt]);
+  }, [adopt]);
 
-  const restartSignIn = useCallback(() => {
-    setChallenge(null);
+  /**
+   * Google has already established who this is; the server only has to agree.
+   * A brand new Google account lands on the role screen exactly like any other
+   * new account, so there is no separate signup path to keep in step.
+   */
+  const signInWithGoogle = useCallback(async (credential: string) => {
+    setBusy(true);
     setError(null);
-  }, []);
+    try {
+      const { token, user } = await api.auth.google(credential);
+      setToken(token);
+      setServerReachable(true);
+        adopt(user);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Google sign-in didn't work.");
+      if (err instanceof ApiError && err.status === 0) setServerReachable(false);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }, [adopt]);
+
+  const clearError = useCallback(() => setError(null), []);
 
   const useAccountSwitcher = useCallback(() => {
-    setChallenge(null);
     setError(null);
     setStep("choose");
   }, []);
@@ -427,16 +480,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setAccount(null);
     setError(null);
-    setChallenge(null);
     setStep("signin");
   }, []);
 
   const value: AuthContextValue = {
     step, account, error, serverReachable, busy,
     isAuthenticated: step === "ready",
-    challenge,
     geolocationBlocked: typeof window !== "undefined" && !window.isSecureContext,
-    sendOtp, submitOtp, restartSignIn, useAccountSwitcher,
+    googleClientId, signInWithGoogle,
+    login, signup, clearError, useAccountSwitcher,
     listAccounts, signInAs,
     chooseRole, submitProviderProfile, refresh, shareLocation, setManualLocation, logout,
   };

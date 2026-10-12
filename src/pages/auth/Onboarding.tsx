@@ -335,7 +335,7 @@ function ChipField({
         <button
           type="button"
           onClick={add}
-          className="shrink-0 rounded-2xl px-4 font-bold text-white"
+          className="shrink-0 rounded-2xl px-4 font-bold"
           style={{ background: AUTH.primary }}
           aria-label={`Add to ${label}`}
         >
@@ -420,7 +420,7 @@ function RejectedScreen() {
   return (
     <AuthShell>
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-warning/10 text-warning">
           <ShieldCheck className="h-8 w-8" />
         </div>
         <h2 className="text-xl font-bold" style={{ color: AUTH.text }}>Your details need another look</h2>
@@ -446,7 +446,7 @@ function BannedScreen() {
   return (
     <AuthShell>
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
           <Ban className="h-8 w-8" />
         </div>
         <h2 className="text-xl font-bold" style={{ color: AUTH.text }}>This account is banned</h2>

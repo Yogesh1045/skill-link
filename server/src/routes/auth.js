@@ -1,52 +1,71 @@
 import { Router } from "express";
 import { db, byId, insert, save } from "../store.js";
 import {
-  normalisePhone, isValidPhone, userByPhone, issueOtp, verifyOtp, phoneForChallenge,
+  normalisePhone, isValidPhone, userByPhone, userByEmail, userForSubject,
+  issueOtp, verifyOtp, subjectForChallenge,
   hashPassword, checkPassword, createSession, destroySession,
   requireAuth, shouldBeAdmin,
 } from "../auth.js";
 import { id, now, token, maskEmail, maskPhone } from "../util.js";
-import { privateUser, ROLES, notify } from "../model.js";
+import { privateUser, ROLES, notify, createUser, uniqueUsername } from "../model.js";
+import { verifyGoogleIdToken, googleEnabled, googleClientId } from "../google.js";
 import { upload, describeFile } from "../uploads.js";
 import { toUser, toEveryone } from "../realtime.js";
 
 const router = Router();
 
 /* ------------------------------------------------------------------ */
-/* Step 1 — prove you hold the phone number                            */
+/* Step 1 — prove you hold the phone number, or the inbox              */
 /* ------------------------------------------------------------------ */
 
 /**
- * Two ways in, one identity. A phone number can be brand new — that is how you
- * sign up. An email address only works once it is on an existing account, so
- * the "one number, one account" rule still decides who exists.
+ * Two ways in, two identities.
+ *
+ * A phone number can be brand new — that is how the mobile app signs people up.
+ * An email address can now be brand new too, which is how the website does it:
+ * the code goes to the address that was typed, and holding the code is what
+ * proves the address belongs to whoever typed it.
+ *
+ * The rule that replaced "one number, one account" is simply that you cannot
+ * get in without demonstrating control of whichever identity you named.
  */
 router.post("/request-otp", async (req, res) => {
   const rawEmail = String(req.body?.email ?? "").trim().toLowerCase();
   const byEmail = !req.body?.phone && !!rawEmail;
 
-  let phone;
+  let subject;
   let existing;
 
   if (byEmail) {
-    existing = db.users.find((u) => u.email === rawEmail);
-    // Saying "no account" is a small disclosure, but the alternative is a screen
-    // that waits forever for a code nobody sent.
-    if (!existing)
-      return res.status(404).json({ error: "No account uses that email. Sign in with your mobile number." });
-    phone = existing.phone;
+    if (!/^\S+@\S+\.\S+$/.test(rawEmail))
+      return res.status(400).json({ error: "Enter a valid email address." });
+
+    existing = userByEmail(rawEmail);
+    /**
+     * An address already on an account gets its code the old way — keyed to
+     * that account's phone number, so the same code works whichever way the
+     * person later comes back. A brand new address is its own identity.
+     */
+    subject = existing?.phone ? { phone: existing.phone } : { email: rawEmail };
   } else {
-    phone = normalisePhone(req.body?.phone);
+    const phone = normalisePhone(req.body?.phone);
     if (!isValidPhone(phone))
       return res.status(400).json({ error: "Enter a valid 10-digit Indian mobile number." });
     existing = userByPhone(phone);
+    subject = { phone };
   }
 
   if (existing?.banned)
     return res.status(403).json({ error: `This account is banned: ${existing.banReason}`, banned: true });
 
-  // Only ever the address already on the account — see issueOtp for why.
-  const result = await issueOtp(phone, existing ? "login" : "signup", { email: existing?.email });
+  /**
+   * Where the code is mailed. For an existing account that is the address on
+   * the account and never the one that was typed — see issueOtp for why. For a
+   * new address it is the address itself, which is the thing being proved.
+   */
+  const deliverTo = existing ? existing.email : rawEmail || null;
+
+  const result = await issueOtp(subject, existing ? "login" : "signup", { deliverTo });
   if (result.error) return res.status(429).json(result);
 
   const sentBySms = result.delivery.sms.delivered === true;
@@ -54,8 +73,8 @@ router.post("/request-otp", async (req, res) => {
   const delivered = sentBySms || sentByEmail;
 
   const sentTo = [
-    sentBySms && `+91 ${phone}`,
-    sentByEmail && maskEmail(existing.email),
+    sentBySms && `+91 ${subject.phone}`,
+    sentByEmail && maskEmail(deliverTo),
   ].filter(Boolean);
 
   /**
@@ -78,14 +97,14 @@ router.post("/request-otp", async (req, res) => {
     // Someone who typed the number already knows it. Someone who typed an email
     // has not proved they know the number behind it, so they get an opaque
     // handle and a masked hint instead.
-    phone: byEmail ? undefined : phone,
-    phoneMasked: maskPhone(phone),
+    phone: byEmail ? undefined : subject.phone,
+    phoneMasked: maskPhone(subject.phone),
     challenge: result.otp.id,
     registered: !!existing,
     expiresAt: result.otp.expiresAt,
     sentBySms,
     sentByEmail,
-    emailMasked: existing ? maskEmail(existing.email) : null,
+    emailMasked: maskEmail(deliverTo),
     // Once a real gateway is carrying the code, it must stop coming back over
     // the wire — otherwise anyone who can call this endpoint owns every number.
     devCode: delivered ? undefined : result.otp.code,
@@ -96,28 +115,33 @@ router.post("/request-otp", async (req, res) => {
 router.post("/verify-otp", (req, res) => {
   // `challenge` is what the email path hands back; a bare phone number still
   // works, which is what the Expo app and any older client send.
-  const phone = req.body?.challenge
-    ? phoneForChallenge(req.body.challenge)
-    : normalisePhone(req.body?.phone);
-  if (!phone) return res.status(400).json({ error: "Request a code first." });
+  const subject = req.body?.challenge
+    ? subjectForChallenge(req.body.challenge)
+    : { phone: normalisePhone(req.body?.phone) };
+  if (!subject || (!subject.phone && !subject.email))
+    return res.status(400).json({ error: "Request a code first." });
 
-  const result = verifyOtp(phone, req.body?.code);
+  const result = verifyOtp(subject, req.body?.code);
   if (result.error) return res.status(400).json(result);
 
-  const user = userByPhone(phone);
+  const user = userForSubject(subject);
   if (user) {
+    // Coming in through an address proves the address, which the account may
+    // never have had proved before.
+    if (subject.email) user.emailVerified = true;
     const sessionToken = createSession(user, req.body?.device ?? req.get("user-agent"));
     user.lastLoginAt = now();
     save();
     return res.json({ registered: true, token: sessionToken, user: privateUser(user) });
   }
 
-  // New number: hand back a one-shot ticket that unlocks registration. Without
-  // it you cannot create an account, so an unverified number never gets in.
+  // New identity: hand back a one-shot ticket that unlocks registration. Without
+  // it you cannot create an account, so nothing unverified ever gets in.
   const ticket = token();
   insert("otps", {
     id: id("tkt"),
-    phone,
+    phone: subject.phone ?? null,
+    email: subject.email ?? null,
     code: "-",
     purpose: "signup-ticket",
     signupTicket: ticket,
@@ -127,7 +151,12 @@ router.post("/verify-otp", (req, res) => {
     expiresAt: new Date(Date.now() + 20 * 60 * 1000).toISOString(),
   });
 
-  res.json({ registered: false, signupTicket: ticket, phone });
+  res.json({
+    registered: false,
+    signupTicket: ticket,
+    phone: subject.phone ?? undefined,
+    email: subject.email ?? undefined,
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -135,70 +164,75 @@ router.post("/verify-otp", (req, res) => {
 /* ------------------------------------------------------------------ */
 
 router.post("/register", (req, res) => {
-  const phone = normalisePhone(req.body?.phone);
+  const phone = normalisePhone(req.body?.phone) || null;
   const { signupTicket, username, email, password, name } = req.body ?? {};
+  const rawEmail = String(email ?? "").trim().toLowerCase();
 
+  /**
+   * The ticket decides what has actually been proved. A phone ticket means the
+   * number is verified and the address is just a field on the form; an email
+   * ticket means the reverse, and there may be no number at all.
+   */
   const ticket = db.otps.find(
-    (o) => o.phone === phone && o.signupTicket && o.signupTicket === signupTicket && !o.consumed,
+    (o) =>
+      o.signupTicket &&
+      o.signupTicket === signupTicket &&
+      !o.consumed &&
+      (o.phone ? o.phone === phone : o.email === rawEmail),
   );
-  if (!ticket) return res.status(400).json({ error: "Verify your phone number again." });
+  if (!ticket) return res.status(400).json({ error: "Verify your details again." });
   if (new Date(ticket.expiresAt) < new Date())
     return res.status(400).json({ error: "That verification expired. Start again." });
 
-  if (userByPhone(phone))
+  const viaEmail = !ticket.phone;
+
+  if (phone && userByPhone(phone))
     return res.status(409).json({ error: "An account already exists for this number." });
-  if (!username || String(username).trim().length < 3)
+
+  /**
+   * The phone app asks for a username on its signup form. The website never
+   * does — someone who verified their inbox has already told us everything we
+   * need, and stopping them on a "pick a handle" screen to satisfy a column
+   * would be the app's own bookkeeping leaking into their way in. So the
+   * address supplies one, and Settings is where it gets changed.
+   */
+  const chosenUsername = String(username ?? "").trim() || (viaEmail ? uniqueUsername(rawEmail) : "");
+  if (chosenUsername.length < 3)
     return res.status(400).json({ error: "Username needs at least 3 characters." });
-  if (!/^\S+@\S+\.\S+$/.test(email ?? ""))
+  if (!/^\S+@\S+\.\S+$/.test(rawEmail))
     return res.status(400).json({ error: "Enter a valid email address." });
-  if (!password || String(password).length < 6)
+  /**
+   * Someone who arrived through their inbox has already proved who they are, so
+   * a password is optional for them — but if they set one anyway it still has
+   * to be worth having.
+   */
+  if (!viaEmail && !password)
     return res.status(400).json({ error: "Password must be at least 6 characters." });
-  if (db.users.some((u) => u.username.toLowerCase() === String(username).trim().toLowerCase()))
+  if (password && String(password).length < 6)
+    return res.status(400).json({ error: "Password must be at least 6 characters." });
+  if (db.users.some((u) => u.username.toLowerCase() === chosenUsername.toLowerCase()))
     return res.status(409).json({ error: "That username is taken." });
-  if (db.users.some((u) => u.email.toLowerCase() === String(email).trim().toLowerCase()))
+  if (userByEmail(rawEmail))
     return res.status(409).json({ error: "That email is already registered." });
 
   const isAdmin = shouldBeAdmin(phone);
 
-  const user = insert("users", {
-    id: id("usr"),
+  const user = createUser({
     phone,
-    username: String(username).trim(),
-    name: String(name ?? username).trim(),
-    email: String(email).trim().toLowerCase(),
-    passwordHash: hashPassword(String(password)),
-    role: null,
+    username: chosenUsername,
+    name: name ?? chosenUsername,
+    email: rawEmail,
+    passwordHash: password ? hashPassword(String(password)) : null,
     isAdmin,
-    headline: null,
-    bio: null,
-    skills: [],
-    interests: [],
-    links: {},
-    hourlyRate: null,
-    availability: "available",
-    avatarUrl: null,
-    location: null,
-    shareLocation: false,
-    verification: { status: "not_required", licences: [] },
-    rating: 5,
-    reviewCount: 0,
-    completedTasks: 0,
-    strikes: 0,
-    strikeLog: [],
-    latePenalties: 0,
-    finesOwed: 0,
-    walletBalance: 0,
-    banned: false,
-    sessions: [],
-    createdAt: now(),
-    lastLoginAt: now(),
+    emailVerified: viaEmail,
   });
 
   ticket.consumed = true;
   save();
 
   const sessionToken = createSession(user, req.body?.device ?? req.get("user-agent"));
-  if (isAdmin) console.log(`[auth] ${user.username} (+91 ${phone}) is the platform admin.`);
+  if (isAdmin)
+    console.log(`[auth] ${user.username} (${phone ? `+91 ${phone}` : rawEmail}) is the platform admin.`);
 
   res.status(201).json({ token: sessionToken, user: privateUser(user) });
 });
@@ -222,6 +256,156 @@ router.post("/login", (req, res) => {
   user.lastLoginAt = now();
   save();
   res.json({ token: sessionToken, user: privateUser(user) });
+});
+
+/* ------------------------------------------------------------------ */
+/* Signing up with a password                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Creating an account from the website, with nothing to prove first.
+ *
+ * This is the deliberate counterpart to /register, which will not make an
+ * account until an OTP ticket says the phone or the inbox was verified. Here
+ * the username and the password ARE the account: whoever picks them owns it.
+ *
+ * The trade is explicit and worth naming. Nothing checks that the email address
+ * typed below belongs to the person typing it, so an address collected here is
+ * a contact detail and not proof of identity — `emailVerified` stays false, and
+ * nothing downstream should treat it as trusted until something verifies it.
+ * The OTP and Google doors both still set it true, so the flag stays meaningful.
+ */
+router.post("/signup", (req, res) => {
+  const { username, email, password, confirmPassword, name } = req.body ?? {};
+
+  const handle = String(username ?? "").trim();
+  const rawEmail = String(email ?? "").trim().toLowerCase();
+  const secret = String(password ?? "");
+
+  if (handle.length < 3)
+    return res.status(400).json({ error: "Username needs at least 3 characters." });
+  if (!/^[a-zA-Z0-9._-]+$/.test(handle))
+    return res.status(400).json({ error: "Usernames can use letters, numbers, dots, dashes and underscores." });
+  if (!/^\S+@\S+\.\S+$/.test(rawEmail))
+    return res.status(400).json({ error: "Enter a valid email address." });
+  if (secret.length < 6)
+    return res.status(400).json({ error: "Password must be at least 6 characters." });
+
+  /**
+   * The confirm field is really the browser's job, but it is checked here too:
+   * the server is the only part of this that a hand-written request cannot skip,
+   * and a mistyped password nobody caught is an account its owner cannot open.
+   */
+  if (confirmPassword !== undefined && String(confirmPassword) !== secret)
+    return res.status(400).json({ error: "Those two passwords don't match." });
+
+  if (db.users.some((u) => u.username.toLowerCase() === handle.toLowerCase()))
+    return res.status(409).json({ error: "That username is taken." });
+  if (userByEmail(rawEmail))
+    return res.status(409).json({ error: "That email is already registered." });
+
+  // No phone number was collected, so the "first account on an empty database
+  // owns the platform" rule is asked without one.
+  const isAdmin = shouldBeAdmin(null);
+
+  const user = createUser({
+    username: handle,
+    name: name ?? handle,
+    email: rawEmail,
+    passwordHash: hashPassword(secret),
+    isAdmin,
+    emailVerified: false,
+  });
+
+  save();
+
+  const sessionToken = createSession(user, req.body?.device ?? req.get("user-agent"));
+  if (isAdmin) console.log(`[auth] ${user.username} (${rawEmail}) is the platform admin.`);
+
+  res.status(201).json({ token: sessionToken, user: privateUser(user) });
+});
+
+/* ------------------------------------------------------------------ */
+/* Sign in with Google                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * What the sign-in screen is allowed to offer.
+ *
+ * The client cannot know whether Google is configured — the client id lives in
+ * server/.env — and a "Sign in with Google" button that cannot work is worse
+ * than no button. So the screen asks first and renders accordingly.
+ *
+ * The client id is not a secret; it ships to every browser that loads Google's
+ * script. The client *secret* is not used by this flow and is not here.
+ */
+router.get("/providers", (_req, res) => {
+  res.json({
+    google: { enabled: googleEnabled(), clientId: googleClientId() || null },
+  });
+});
+
+/**
+ * Exchanges a Google ID token for a session on this server.
+ *
+ * The browser has already done the Google dance and comes back holding a signed
+ * assertion of exactly one fact: this person controls this email address.
+ * google.js decides whether to believe it. Everything here is what we do once
+ * we do.
+ */
+router.post("/google", async (req, res) => {
+  if (!googleEnabled())
+    return res.status(501).json({ error: "Google sign-in is not set up on this server." });
+
+  let identity;
+  try {
+    identity = await verifyGoogleIdToken(req.body?.credential);
+  } catch (err) {
+    return res.status(401).json({ error: err.message });
+  }
+
+  /**
+   * Match on the Google account id first — it survives someone changing the
+   * address on their Google account — and fall back to the email for accounts
+   * that existed before Google sign-in did.
+   */
+  let user =
+    db.users.find((u) => u.googleId && u.googleId === identity.googleId) ??
+    db.users.find((u) => (u.email ?? "").toLowerCase() === identity.email);
+
+  const created = !user;
+
+  if (!user) {
+    user = createUser({
+      email: identity.email,
+      username: uniqueUsername(identity.email),
+      name: identity.name ?? identity.email.split("@")[0],
+      googleId: identity.googleId,
+      avatarUrl: identity.picture,
+      // A Google account carries no phone number, so the "first account on a
+      // fresh database owns the platform" rule is asked without one.
+      isAdmin: shouldBeAdmin(null),
+      emailVerified: true,
+    });
+  }
+
+  if (user.banned)
+    return res.status(403).json({ error: `This account is banned: ${user.banReason}`, banned: true });
+
+  // Bind Google to whatever we matched, so the next sign-in takes the stable
+  // path above even if the address later changes.
+  user.googleId ??= identity.googleId;
+  user.emailVerified = true;
+  user.avatarUrl ??= identity.picture;
+  if (!user.name && identity.name) user.name = identity.name;
+
+  const sessionToken = createSession(user, req.body?.device ?? req.get("user-agent"));
+  user.lastLoginAt = now();
+  save();
+
+  if (created) console.log(`[auth] ${user.username} signed up with Google (${identity.email}).`);
+
+  res.status(created ? 201 : 200).json({ token: sessionToken, user: privateUser(user), created });
 });
 
 /* ------------------------------------------------------------------ */

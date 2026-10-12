@@ -1,265 +1,321 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, MailCheck, ServerCrash, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, Loader2, ServerCrash } from "lucide-react";
 import { useAuth } from "@/auth/AuthStore";
 import { AUTH, AuthShell, AuthButton, AuthInput, AuthLabel, AuthLink, FieldError } from "./AuthShell";
+import GoogleButton from "./GoogleButton";
 
 /**
- * Signing in with a one-time code.
+ * Signing in with a password.
  *
- * Two phases in one screen: the identifier, then the six digits. Which channel
- * carried the code is the server's business — this only reports what it said.
+ * One screen, two modes. Signing in takes anything that identifies the account
+ * — username, email or phone number — and the server works out which it is.
+ * Creating one takes a username, an email address and a password typed twice.
  *
- * Registration is deliberately absent. A verified number with no account here
- * ends at a message pointing to the phone app, because the website has nowhere
- * to collect a username or a password.
+ * Nothing is verified at this door: whoever picks the username and password
+ * owns the account, and the email address is a contact detail rather than proof
+ * of anything. What stands between a new account and the app is onboarding —
+ * the role choice, and for providers the whole profile form — which is where
+ * the real details get collected.
  */
 export default function SignIn() {
-  const {
-    serverReachable, busy, error, challenge,
-    sendOtp, submitOtp, restartSignIn, useAccountSwitcher,
-  } = useAuth();
-
-  const [identifier, setIdentifier] = useState("");
-  const [code, setCode] = useState("");
-
-  if (!serverReachable) return <ServerDown />;
+  const { serverReachable } = useAuth();
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
 
   return (
     <AuthShell>
-      {challenge ? (
-        <CodeStep
-          code={code}
-          setCode={setCode}
-          busy={busy}
-          error={error}
-          onSubmit={() => submitOtp(code)}
-          onBack={() => { setCode(""); restartSignIn(); }}
-        />
+      {!serverReachable && <ServerDown />}
+      {mode === "signin" ? (
+        <SignInForm onSwitch={() => setMode("signup")} />
       ) : (
-        <IdentifierStep
-          identifier={identifier}
-          setIdentifier={setIdentifier}
-          busy={busy}
-          error={error}
-          onSubmit={() => sendOtp(identifier)}
-          onSwitcher={useAccountSwitcher}
-        />
+        <SignUpForm onSwitch={() => setMode("signin")} />
       )}
     </AuthShell>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Phase 1 — who are you                                               */
+/* Signing in                                                          */
 /* ------------------------------------------------------------------ */
 
-function IdentifierStep({
-  identifier, setIdentifier, busy, error, onSubmit, onSwitcher,
-}: {
-  identifier: string;
-  setIdentifier: (next: string) => void;
-  busy: boolean;
-  error: string | null;
-  onSubmit: () => void;
-  onSwitcher: () => void;
-}) {
+function SignInForm({ onSwitch }: { onSwitch: () => void }) {
+  const { busy, error, login, clearError, useAccountSwitcher } = useAuth();
+
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => { first.current?.focus(); }, []);
+
   return (
     <form
-      onSubmit={(event) => { event.preventDefault(); onSubmit(); }}
+      onSubmit={(event) => { event.preventDefault(); login(identifier, password); }}
     >
-      <h2 className="text-xl font-bold" style={{ color: AUTH.text }}>
-        Sign in
-      </h2>
-      <p className="mt-1.5 text-sm" style={{ color: AUTH.text2 }}>
-        We'll send a six-digit code. No password to remember.
+      <h2 className="text-2xl font-black" style={{ color: AUTH.text }}>Welcome back</h2>
+      <p className="mt-1 text-sm" style={{ color: AUTH.text2 }}>
+        Sign in to post work or pick up a job.
       </p>
 
       <div className="mt-6">
-        <AuthLabel htmlFor="identifier">Mobile number or email</AuthLabel>
+        <AuthLabel htmlFor="identifier">Username, email or mobile number</AuthLabel>
         <AuthInput
           id="identifier"
-          name="identifier"
-          autoFocus
-          autoComplete="username"
-          inputMode="text"
-          placeholder="9876543210 or you@example.com"
+          ref={first}
           value={identifier}
-          onChange={(event) => setIdentifier(event.target.value)}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={(event) => { setIdentifier(event.target.value); clearError(); }}
+        />
+      </div>
+
+      <div className="mt-4">
+        <AuthLabel htmlFor="password">Password</AuthLabel>
+        <PasswordInput
+          id="password"
+          value={password}
+          autoComplete="current-password"
+          onChange={(event) => { setPassword(event.target.value); clearError(); }}
         />
         <FieldError>{error}</FieldError>
-        <p className="mt-2 text-xs" style={{ color: AUTH.text2 }}>
-          An email only works if it is already on your account. A mobile number
-          always works.
-        </p>
       </div>
 
       <div className="mt-6">
-        <AuthButton type="submit" disabled={busy || !identifier.trim()}>
-          {busy ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : "Send the code"}
+        <AuthButton type="submit" disabled={busy || !identifier.trim() || !password}>
+          {busy ? <Spinner label="Signing in…" /> : "Sign in"}
         </AuthButton>
       </div>
 
-      <div className="mt-6 border-t pt-5 text-center" style={{ borderColor: AUTH.border }}>
-        <AuthLink onClick={onSwitcher} disabled={busy}>
+      <GoogleOption busy={busy} />
+
+      <p className="mt-5 text-center text-sm" style={{ color: AUTH.text2 }}>
+        New here? <AuthLink onClick={onSwitch} disabled={busy}>Create an account</AuthLink>
+      </p>
+
+      <div className="mt-5 border-t pt-5 text-center" style={{ borderColor: AUTH.border }}>
+        <AuthLink onClick={useAccountSwitcher} disabled={busy}>
           Running this on a trusted LAN? Pick an account instead
         </AuthLink>
-        <p className="mt-1.5 text-xs" style={{ color: AUTH.text2 }}>
-          That route asks for no proof at all — anyone who can reach this server
-          can open any account on it.
-        </p>
       </div>
     </form>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Phase 2 — the six digits                                            */
+/* Creating an account                                                 */
 /* ------------------------------------------------------------------ */
 
-function CodeStep({
-  code, setCode, busy, error, onSubmit, onBack,
-}: {
-  code: string;
-  setCode: (next: string) => void;
-  busy: boolean;
-  error: string | null;
-  onSubmit: () => void;
-  onBack: () => void;
-}) {
-  const { challenge, sendOtp } = useAuth();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [resent, setResent] = useState(false);
+function SignUpForm({ onSwitch }: { onSwitch: () => void }) {
+  const { busy, error, signup, clearError } = useAuth();
 
-  // The boxes are decoration over one real input; focus has to land there or
-  // typing goes nowhere.
-  useEffect(() => { inputRef.current?.focus(); }, []);
+  const [form, setForm] = useState({
+    username: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+  });
 
-  // Six digits is the whole form — waiting for a button press after the last
-  // one is a keystroke nobody wants to make.
-  useEffect(() => {
-    if (code.length === 6 && !busy) onSubmit();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code]);
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => { first.current?.focus(); }, []);
 
-  if (!challenge) return null;
+  const set = (field: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) => {
+    setForm((prev) => ({ ...prev, [field]: event.target.value }));
+    clearError();
+  };
 
-  const sentTo = challenge.sentByEmail && challenge.emailMasked
-    ? challenge.emailMasked
-    : `+91 ${challenge.phoneMasked}`;
+  /**
+   * Told while typing rather than on submit. A mismatch the person can already
+   * see is not worth a round trip, and it stays quiet until the second box has
+   * something in it so it does not accuse anyone mid-word.
+   */
+  const mismatch = !!form.confirmPassword && form.password !== form.confirmPassword;
+  const tooShort = !!form.password && form.password.length < 6;
+
+  const ready =
+    form.username.trim().length >= 3 &&
+    /^\S+@\S+\.\S+$/.test(form.email.trim()) &&
+    form.password.length >= 6 &&
+    form.password === form.confirmPassword;
 
   return (
-    <form onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
-      <h2 className="text-xl font-bold" style={{ color: AUTH.text }}>
-        Enter the code
-      </h2>
-      <p className="mt-1.5 text-sm" style={{ color: AUTH.text2 }}>
-        Sent to <span className="font-semibold" style={{ color: AUTH.text }}>{sentTo}</span>.
+    <form
+      onSubmit={(event) => { event.preventDefault(); signup(form); }}
+    >
+      <h2 className="text-2xl font-black" style={{ color: AUTH.text }}>Create your account</h2>
+      <p className="mt-1 text-sm" style={{ color: AUTH.text2 }}>
+        You'll choose what you're here for on the next screen.
       </p>
 
-      {/* Six boxes over one input. */}
-      <div className="relative mt-6">
-        <div
-          className="flex overflow-hidden rounded-2xl"
-          style={{ background: AUTH.input, border: `1.5px solid ${AUTH.border}` }}
-        >
-          {[0, 1, 2, 3, 4, 5].map((index) => (
-            <div
-              key={index}
-              className="flex h-14 flex-1 items-center justify-center text-2xl font-extrabold"
-              style={{
-                color: AUTH.text,
-                borderRight: index === 5 ? "none" : `1px solid ${AUTH.border}`,
-                background: code.length === index ? `${AUTH.primary}14` : "transparent",
-              }}
-            >
-              {code[index] ?? ""}
-            </div>
-          ))}
-        </div>
+      <div className="mt-6">
+        <AuthLabel htmlFor="username">Username</AuthLabel>
+        <AuthInput
+          id="username"
+          ref={first}
+          value={form.username}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={set("username")}
+        />
+        <p className="mt-1.5 text-xs" style={{ color: AUTH.text2 }}>
+          At least 3 characters. Letters, numbers, dots, dashes and underscores.
+        </p>
+      </div>
 
-        <input
-          ref={inputRef}
-          className="absolute inset-0 h-full w-full cursor-default opacity-[0.01]"
-          value={code}
-          onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={6}
-          aria-label="Six-digit code"
+      <div className="mt-4">
+        <AuthLabel htmlFor="email">Email address</AuthLabel>
+        <AuthInput
+          id="email"
+          type="email"
+          value={form.email}
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          onChange={set("email")}
         />
       </div>
 
-      <FieldError>{error}</FieldError>
+      <div className="mt-4">
+        <AuthLabel htmlFor="new-password">Password</AuthLabel>
+        <PasswordInput
+          id="new-password"
+          value={form.password}
+          autoComplete="new-password"
+          onChange={set("password")}
+        />
+        {tooShort && (
+          <p className="mt-1.5 text-xs font-semibold text-destructive">
+            That's under 6 characters.
+          </p>
+        )}
+      </div>
 
-      {/* Only ever set while nothing is actually delivering the code. */}
-      {challenge.devCode && (
-        <div
-          className="mt-4 flex items-start gap-2.5 rounded-2xl p-3.5"
-          style={{ background: "#FFFBEB", border: "1px solid #FDE68A" }}
-        >
-          <MailCheck className="mt-0.5 h-4 w-4 shrink-0" style={{ color: "#B45309" }} />
-          <div className="text-xs leading-relaxed" style={{ color: "#92400E" }}>
-            <p>{challenge.delivery}</p>
-            <p className="mt-1">
-              Your code is{" "}
-              <span className="font-mono text-sm font-bold tracking-widest">
-                {challenge.devCode}
-              </span>
-            </p>
-          </div>
-        </div>
-      )}
+      <div className="mt-4">
+        <AuthLabel htmlFor="confirm-password">Confirm password</AuthLabel>
+        <PasswordInput
+          id="confirm-password"
+          value={form.confirmPassword}
+          autoComplete="new-password"
+          onChange={set("confirmPassword")}
+        />
+        {mismatch && (
+          <p className="mt-1.5 text-xs font-semibold text-destructive">
+            Those two passwords don't match.
+          </p>
+        )}
+        <FieldError>{error}</FieldError>
+      </div>
 
       <div className="mt-6">
-        <AuthButton type="submit" disabled={busy || code.length < 6}>
-          {busy ? <Loader2 className="mx-auto h-5 w-5 animate-spin" /> : "Verify"}
+        <AuthButton type="submit" disabled={busy || !ready}>
+          {busy ? <Spinner label="Creating your account…" /> : "Create account"}
         </AuthButton>
       </div>
 
-      <div className="mt-5 flex items-center justify-between">
-        <AuthLink onClick={onBack} disabled={busy}>
-          Use a different number
-        </AuthLink>
-        <AuthLink
-          disabled={busy || resent}
-          onClick={async () => {
-            const target = challenge.phone ?? challenge.phoneMasked;
-            const ok = await sendOtp(target);
-            if (ok) { setCode(""); setResent(true); }
-          }}
-        >
-          {resent ? "Code resent" : "Resend"}
-        </AuthLink>
-      </div>
+      <GoogleOption busy={busy} />
+
+      <p className="mt-5 text-center text-sm" style={{ color: AUTH.text2 }}>
+        Already have one? <AuthLink onClick={onSwitch} disabled={busy}>Sign in</AuthLink>
+      </p>
     </form>
   );
 }
 
 /* ------------------------------------------------------------------ */
+/* Bits                                                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The other way in.
+ *
+ * Renders nothing at all unless the server said Google is configured, because
+ * the client id lives in server/.env and a button with nothing behind it is
+ * worse than no button. It sits under both forms on purpose: signing in and
+ * signing up are the same act through Google — the server creates the account
+ * if the email is new, and either way the person lands on the role screen.
+ */
+function GoogleOption({ busy }: { busy: boolean }) {
+  const { googleClientId, signInWithGoogle } = useAuth();
+  if (!googleClientId) return null;
+
+  return (
+    <div className="mt-6">
+      <div className="flex items-center gap-3">
+        <span className="h-px flex-1" style={{ background: AUTH.border }} />
+        <span className="text-xs font-bold uppercase tracking-widest" style={{ color: AUTH.text2 }}>
+          or
+        </span>
+        <span className="h-px flex-1" style={{ background: AUTH.border }} />
+      </div>
+
+      <div className="mt-5">
+        <GoogleButton
+          clientId={googleClientId}
+          disabled={busy}
+          onCredential={signInWithGoogle}
+        />
+      </div>
+    </div>
+  );
+}
+
+
+/**
+ * A password box you can look inside.
+ *
+ * Typing a password blind on a phone is how people end up locked out of an
+ * account they just made, which is the one moment a mistype costs the most.
+ */
+function PasswordInput({
+  id, value, autoComplete, onChange,
+}: {
+  id: string;
+  value: string;
+  autoComplete?: string;
+  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+}) {
+  const [shown, setShown] = useState(false);
+
+  return (
+    <div className="relative">
+      <AuthInput
+        id={id}
+        type={shown ? "text" : "password"}
+        value={value}
+        autoComplete={autoComplete}
+        autoCapitalize="none"
+        spellCheck={false}
+        onChange={onChange}
+        className="pr-12"
+      />
+      <button
+        type="button"
+        onClick={() => setShown((prev) => !prev)}
+        aria-label={shown ? "Hide password" : "Show password"}
+        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 transition-opacity hover:opacity-70"
+        style={{ color: AUTH.text2 }}
+      >
+        {shown ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+}
+
+function Spinner({ label }: { label: string }) {
+  return (
+    <span className="flex items-center justify-center gap-2">
+      <Loader2 className="h-5 w-5 animate-spin" />
+      {label}
+    </span>
+  );
+}
 
 function ServerDown() {
   return (
-    <AuthShell>
-      <div className="flex flex-col items-center text-center">
-        <div
-          className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl"
-          style={{ background: "#FEF2F2" }}
-        >
-          <ServerCrash className="h-7 w-7" style={{ color: "#DC2626" }} />
-        </div>
-        <h2 className="text-lg font-bold" style={{ color: AUTH.text }}>
-          The server isn't answering
-        </h2>
-        <p className="mt-2 text-sm" style={{ color: AUTH.text2 }}>
-          Nothing can be sent until it is running. Start it with{" "}
-          <span className="font-mono text-xs font-semibold">npm start</span> on
-          the laptop, then reload this page.
-        </p>
-        <div className="mt-5 flex items-center gap-1.5 text-xs" style={{ color: AUTH.text2 }}>
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Your session is kept — you won't be signed out by this.
-        </div>
-      </div>
-    </AuthShell>
+    <div className="mb-4 flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/[0.07] p-4">
+      <ServerCrash className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+      <p className="text-sm font-semibold text-destructive">
+        Can't reach the server. Start it with <code>npm run dev</code> and try again.
+      </p>
+    </div>
   );
 }

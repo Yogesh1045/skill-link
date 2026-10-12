@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "concurrently -n web,server -c cyan,magenta \"vite\" \"node server/src/index.js\"",
-    "dev": "concurrently -n web,server -c cyan,magenta \"vite\" \"node server/src/index.js\"",
+    "dev": "concurrently -n web,server -c cyan,magenta \"vite\" \"node --watch server/src/index.js\"",
     "web": "vite",
     "server": "node server/src/index.js",
     "setup": "npm install && npm --prefix server install",

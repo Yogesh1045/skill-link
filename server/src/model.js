@@ -96,6 +96,103 @@ export function recomputeRating(userId) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Making an account                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Every field a user record carries, in one place.
+ *
+ * There are three doors into this app now — phone + OTP from the mobile app,
+ * email + OTP from the website, and Google — and an account made at one of them
+ * has to be indistinguishable from an account made at another. When that shape
+ * lived inline in the register route, the other two doors could only be built
+ * by copying forty lines and hoping they stayed in step.
+ *
+ * `phone` and `passwordHash` are nullable by design: someone who arrived
+ * through Google has proved an email and nothing else, and is not going to be
+ * asked to invent a password to satisfy a column.
+ */
+export function createUser({
+  phone = null,
+  email,
+  username,
+  name = null,
+  passwordHash = null,
+  googleId = null,
+  avatarUrl = null,
+  isAdmin = false,
+  emailVerified = false,
+}) {
+  return insert("users", {
+    id: id("usr"),
+    phone,
+    username: String(username).trim(),
+    name: String(name ?? username).trim(),
+    email: String(email).trim().toLowerCase(),
+    emailVerified,
+    passwordHash,
+    googleId,
+    role: null,
+    isAdmin,
+    headline: null,
+    bio: null,
+    skills: [],
+    interests: [],
+    links: {},
+    hourlyRate: null,
+    availability: "available",
+    avatarUrl,
+    location: null,
+    shareLocation: false,
+    verification: { status: "not_required", licences: [] },
+    rating: 5,
+    reviewCount: 0,
+    completedTasks: 0,
+    strikes: 0,
+    strikeLog: [],
+    latePenalties: 0,
+    finesOwed: 0,
+    walletBalance: 0,
+    banned: false,
+    sessions: [],
+    createdAt: now(),
+    lastLoginAt: now(),
+  });
+}
+
+/**
+ * Turns whatever someone arrived with into a username nobody else holds.
+ *
+ * Google hands us "yogesh.kannah@gmail.com" and no username at all, so the
+ * local part is the only sensible seed — but two people at different domains
+ * can share one, and the first of them already took it. Rather than failing a
+ * sign-in over a name the person never chose, we count up. They can change it
+ * in Settings afterwards.
+ */
+export function uniqueUsername(seed) {
+  const base =
+    String(seed ?? "")
+      .split("@")[0]
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, "")
+      .replace(/^[._-]+|[._-]+$/g, "")
+      .slice(0, 20) || "user";
+
+  const taken = (candidate) => db.users.some((u) => u.username.toLowerCase() === candidate);
+
+  if (!taken(base) && base.length >= 3) return base;
+
+  const padded = base.length >= 3 ? base : `${base}user`.slice(0, 20);
+  for (let n = 1; n < 10_000; n += 1) {
+    const candidate = `${padded}${n}`;
+    if (!taken(candidate)) return candidate;
+  }
+  // 10,000 collisions on one name is not a real scenario, but a sign-in that
+  // returns nothing at all would be worse than an ugly name.
+  return `${padded}${Date.now().toString(36)}`;
+}
+
+/* ------------------------------------------------------------------ */
 /* Projections — what each audience is allowed to see                  */
 /* ------------------------------------------------------------------ */
 

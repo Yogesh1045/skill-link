@@ -25,22 +25,66 @@ export const normalisePhone = (raw) => String(raw ?? "").replace(/\D/g, "").slic
 
 export const isValidPhone = (phone) => /^[6-9]\d{9}$/.test(phone);
 
-export const userByPhone = (phone) => find("users", (u) => u.phone === phone);
+export const userByPhone = (phone) => find("users", (u) => phone && u.phone === phone);
+
+/**
+ * The other identity. Addresses are stored lowercased, but never trust that.
+ *
+ * The empty-string guard matters: without it, looking up "" would match any
+ * account that happens to have no address on it.
+ */
+export const userByEmail = (email) => {
+  const key = String(email ?? "").trim().toLowerCase();
+  return key ? find("users", (u) => (u.email ?? "").toLowerCase() === key) : null;
+};
+
+/** Whichever of the two a request arrived with. */
+export const userForSubject = ({ phone = null, email = null } = {}) =>
+  (phone ? userByPhone(phone) : null) ?? (email ? userByEmail(email) : null);
 
 /* ------------------------------------------------------------------ */
 /* OTP                                                                 */
 /* ------------------------------------------------------------------ */
+/**
+ * Who a code was issued to.
+ *
+ * Until now that was always a phone number, because a phone number was the only
+ * way to exist here. The website can now start from an email address nobody has
+ * registered yet, so a code has to be able to belong to an address instead —
+ * `{ phone }` or `{ email }`, never both, and never neither.
+ */
+const subjectOf = ({ phone = null, email = null } = {}) => ({
+  phone: phone || null,
+  email: phone ? null : (email ? String(email).trim().toLowerCase() : null),
+});
+
+const describeSubject = (subject) => subject.phone ?? subject.email ?? "unknown";
+
+/** Matches the open code belonging to one subject, and nobody else's. */
+const belongsTo = (record, subject) =>
+  subject.phone ? record.phone === subject.phone : !record.phone && record.email === subject.email;
 
 /**
- * Generates a code for a number and pushes it down every channel available.
+ * Generates a code for a subject and pushes it down every channel available.
  *
- * `email` must come from the account already bound to this phone number, never
- * from whatever the caller typed. The phone number is the identity; if an
- * arbitrary address could be named at request time, anyone could ask for a code
- * on someone else's number and have it mailed to themselves.
+ * `deliverTo` is the address the code is mailed to, and it is the caller's job
+ * to be careful about it. For a phone-number subject it must come from the
+ * account already bound to that number, never from whatever the caller typed:
+ * the number is the identity, and if an arbitrary address could be named at
+ * request time, anyone could ask for a code on someone else's number and have
+ * it mailed to themselves.
+ *
+ * An email subject is the one case where the typed address is the right one —
+ * there, the address IS the identity being claimed, and the code going to it is
+ * the whole proof.
  */
-export async function issueOtp(phone, purpose = "login", { email = null } = {}) {
-  const existing = filter("otps", (o) => o.phone === phone && !o.consumed).at(-1);
+export async function issueOtp(subjectish, purpose = "login", { deliverTo = null } = {}) {
+  const subject = subjectOf(subjectish);
+  if (!subject.phone && !subject.email) return { error: "Nothing to send a code to." };
+
+  const mailTo = deliverTo ?? subject.email;
+
+  const existing = filter("otps", (o) => belongsTo(o, subject) && !o.consumed).at(-1);
   if (existing && Date.now() - new Date(existing.createdAt).getTime() < RESEND_COOLDOWN_MS) {
     const wait = Math.ceil(
       (RESEND_COOLDOWN_MS - (Date.now() - new Date(existing.createdAt).getTime())) / 1000,
@@ -48,12 +92,13 @@ export async function issueOtp(phone, purpose = "login", { email = null } = {}) 
     return { error: `Please wait ${wait}s before requesting another code.`, retryAfter: wait };
   }
 
-  // Any earlier code for this number dies the moment a new one is issued.
-  for (const o of filter("otps", (o) => o.phone === phone && !o.consumed)) o.consumed = true;
+  // Any earlier code for this subject dies the moment a new one is issued.
+  for (const o of filter("otps", (o) => belongsTo(o, subject) && !o.consumed)) o.consumed = true;
 
   const record = insert("otps", {
     id: id("otp"),
-    phone,
+    phone: subject.phone,
+    email: subject.email,
     code: otpCode(),
     purpose,
     attempts: 0,
@@ -67,16 +112,19 @@ export async function issueOtp(phone, purpose = "login", { email = null } = {}) 
   save();
 
   // Hand it to a real SMS gateway if one is configured; otherwise this prints
-  // the code and the caller shows it on screen.
-  const willEmail = !!email && emailEnabled();
-  const sms = await deliverOtp(phone, record.code, { silent: willEmail });
+  // the code and the caller shows it on screen. An email subject has no number
+  // to text, so that channel simply is not there.
+  const willEmail = !!mailTo && emailEnabled();
+  const sms = subject.phone
+    ? await deliverOtp(subject.phone, record.code, { silent: willEmail })
+    : { delivered: false, provider: "none" };
   const mail = willEmail
-    ? await deliverOtpEmail(email, record.code, purpose)
+    ? await deliverOtpEmail(mailTo, record.code, purpose)
     : { delivered: false, provider: "none" };
 
-  // Both channels went quiet — the terminal is the only way in, so print it.
-  if (willEmail && !sms.delivered && !mail.delivered)
-    printOtp(phone, record.code, "Email failed — use this code");
+  // Every channel went quiet — the terminal is the only way in, so print it.
+  if (!sms.delivered && !mail.delivered && (willEmail || !subject.phone))
+    printOtp(describeSubject(subject), record.code, willEmail ? "Email failed — use this code" : "No provider — shown on screen");
 
   // One real delivery is enough to stop echoing the code back over the wire and
   // to mask it in the admin log.
@@ -92,18 +140,21 @@ export async function issueOtp(phone, purpose = "login", { email = null } = {}) 
  *
  * Signing in that way must not echo the account's phone number back to an
  * unauthenticated caller — knowing an address would otherwise reveal the number
- * behind it — so the client holds this id instead and we look the number up.
+ * behind it — so the client holds this id instead and we look the subject up.
  */
-export function phoneForChallenge(challengeId) {
+export function subjectForChallenge(challengeId) {
   if (!challengeId) return null;
   const record = db.otps.find(
     (o) => o.id === challengeId && !o.consumed && o.purpose !== "signup-ticket",
   );
-  return record?.phone ?? null;
+  return record ? { phone: record.phone ?? null, email: record.email ?? null } : null;
 }
 
-export function verifyOtp(phone, code) {
-  const record = filter("otps", (o) => o.phone === phone && !o.consumed).at(-1);
+export function verifyOtp(subjectish, code) {
+  const subject = subjectOf(subjectish);
+  if (!subject.phone && !subject.email) return { error: "Request a code first." };
+
+  const record = filter("otps", (o) => belongsTo(o, subject) && !o.consumed).at(-1);
   if (!record) return { error: "Request a code first." };
   if (new Date(record.expiresAt).getTime() < Date.now()) {
     record.consumed = true;
