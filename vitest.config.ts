@@ -8,7 +8,13 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    include: ["src/**/*.{test,spec}.{ts,tsx}", "tests/**/*.spec.ts"],
+    /**
+     * The suites under tests/ drive the Express app through supertest and have
+     * no DOM at all; each declares `@vitest-environment node` at the top, which
+     * overrides the jsdom default set here for the component tests.
+     */
+    testTimeout: 30000,
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

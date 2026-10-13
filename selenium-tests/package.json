@@ -1,0 +1,19 @@
+{
+  "name": "skill-link-selenium-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "SKILL LINK — Selenium end-to-end tests for the web front end, with an Excel report.",
+  "main": "tests/login-tests.js",
+  "scripts": {
+    "test": "node tests/login-tests.js",
+    "test:headed": "HEADLESS=false node tests/login-tests.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "selenium-webdriver": "^4.27.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

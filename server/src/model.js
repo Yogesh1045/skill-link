@@ -199,7 +199,16 @@ export function uniqueUsername(seed) {
 /** The full record, for the owner of the account and for the admin. */
 export function privateUser(user) {
   if (!user) return null;
-  const { passwordHash, ...rest } = user;
+  /**
+   * `sessions` goes the same way as the password hash.
+   *
+   * It is the list of live bearer tokens for every device this person is
+   * signed in on. The browser already holds the one it needs, so sending the
+   * rest buys nothing and costs plenty: anything that can read one response —
+   * an XSS, a logged body, a shared screenshot of devtools — would walk away
+   * with tokens that survive a password change on every other device.
+   */
+  const { passwordHash, sessions, ...rest } = user;
   return { ...rest, initials: initialsOf(user.name || user.username) };
 }
 

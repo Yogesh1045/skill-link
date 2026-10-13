@@ -10,14 +10,18 @@
       "backgroundColor": "#08090D",
       "resizeMode": "contain"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "SKILL LINK shows tasks within 3 km of you. Others only ever see an approximate area, never your exact position.",
         "NSCameraUsageDescription": "Take photos and videos as proof of task progress.",
         "NSPhotoLibraryUsageDescription": "Attach photos and videos as proof of task progress.",
-        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {
@@ -27,7 +31,9 @@
         "CAMERA",
         "READ_EXTERNAL_STORAGE"
       ],
-      "adaptiveIcon": { "backgroundColor": "#08090D" }
+      "adaptiveIcon": {
+        "backgroundColor": "#08090D"
+      }
     },
     "plugins": [
       [
@@ -42,7 +48,8 @@
           "photosPermission": "Attach photos as proof of task progress.",
           "cameraPermission": "Take photos and videos as proof of task progress."
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "extra": {
       "//": "Leave blank to be asked for the server address on first launch.",
