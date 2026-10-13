@@ -9,6 +9,7 @@ import {
 import { id, now, token, maskEmail, maskPhone } from "../util.js";
 import { privateUser, ROLES, notify, createUser, uniqueUsername } from "../model.js";
 import { verifyGoogleIdToken, googleEnabled, googleClientId } from "../google.js";
+import { signInLimiter, signUpLimiter, otpLimiter } from "../security.js";
 import { upload, describeFile } from "../uploads.js";
 import { toUser, toEveryone } from "../realtime.js";
 
@@ -29,7 +30,7 @@ const router = Router();
  * The rule that replaced "one number, one account" is simply that you cannot
  * get in without demonstrating control of whichever identity you named.
  */
-router.post("/request-otp", async (req, res) => {
+router.post("/request-otp", otpLimiter, async (req, res) => {
   const rawEmail = String(req.body?.email ?? "").trim().toLowerCase();
   const byEmail = !req.body?.phone && !!rawEmail;
 
@@ -112,7 +113,7 @@ router.post("/request-otp", async (req, res) => {
   });
 });
 
-router.post("/verify-otp", (req, res) => {
+router.post("/verify-otp", signInLimiter, (req, res) => {
   // `challenge` is what the email path hands back; a bare phone number still
   // works, which is what the Expo app and any older client send.
   const subject = req.body?.challenge
@@ -241,7 +242,7 @@ router.post("/register", (req, res) => {
 /* Password sign-in, for people already through the OTP gate once      */
 /* ------------------------------------------------------------------ */
 
-router.post("/login", (req, res) => {
+router.post("/login", signInLimiter, (req, res) => {
   const { identifier, password } = req.body ?? {};
   const key = String(identifier ?? "").trim().toLowerCase();
   const user = db.users.find(
@@ -275,7 +276,7 @@ router.post("/login", (req, res) => {
  * nothing downstream should treat it as trusted until something verifies it.
  * The OTP and Google doors both still set it true, so the flag stays meaningful.
  */
-router.post("/signup", (req, res) => {
+router.post("/signup", signUpLimiter, (req, res) => {
   const { username, email, password, confirmPassword, name } = req.body ?? {};
 
   const handle = String(username ?? "").trim();

@@ -1,0 +1,16 @@
+{
+  "name": "skill-link-load-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SKILL LINK — baseline load test: 100 virtual users against the API, with an Excel report.",
+  "main": "run-load-test.js",
+  "scripts": {
+    "test": "node run-load-test.js",
+    "test:quick": "DURATION=15 node run-load-test.js"
+  },
+  "dependencies": {
+    "autocannon": "^8.0.0",
+    "exceljs": "^4.4.0"
+  },
+  "engines": { "node": ">=20" }
+}

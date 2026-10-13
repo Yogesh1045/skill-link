@@ -16,6 +16,7 @@ import express from "express";
 import cors from "cors";
 
 import { db, UPLOAD_DIR, saveNow } from "./store.js";
+import { securityHeaders } from "./security.js";
 import { attachUser } from "./auth.js";
 import { attachRealtime, onlineCount } from "./realtime.js";
 import { lanAddresses, RADIUS_KM } from "./util.js";
@@ -38,6 +39,14 @@ const ADMIN_PAGE = path.join(HERE, "..", "public", "admin.html");
 const PORT = Number(process.env.SKILLLINK_PORT ?? 4500);
 
 const app = express();
+
+/**
+ * Nothing needs to know what this is built with, and "Express" is a free hint
+ * about which CVEs to try.
+ */
+app.disable("x-powered-by");
+
+app.use(securityHeaders);
 
 // Wide-open CORS is the right call here: the allowed origins are "whatever
 // device on your Wi-Fi you open this on", which we cannot enumerate ahead of

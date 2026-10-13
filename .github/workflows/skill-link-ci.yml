@@ -1,0 +1,409 @@
+name: "SKILL LINK — Test & Security Pipeline"
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: skill-link-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  security-events: write
+
+env:
+  NODE_VERSION: "20"
+
+jobs:
+  # ════════════════════════════════════════════════════════════════════
+  # JOB 1 — Functional tests: the API and the data model
+  # ════════════════════════════════════════════════════════════════════
+  functional-tests:
+    name: "Functional Tests (API)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Setup Node ${{ env.NODE_VERSION }}"
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: "Install dependencies"
+        run: npm install --no-audit --no-fund
+
+      - name: "Typecheck"
+        run: npx tsc -p tsconfig.app.json --noEmit
+
+      - name: "Run the functional suite"
+        run: npx vitest run --reporter=default --reporter=json --outputFile=functional-results.json
+
+      - name: "Build the Excel report"
+        if: always()
+        run: node .github/scripts/functional-report.cjs
+
+      - name: "Upload the functional Excel report"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: functional-test-report
+          path: reports/Functional_Test_Report.xlsx
+          retention-days: 30
+          if-no-files-found: warn
+
+  # ════════════════════════════════════════════════════════════════════
+  # JOB 2 — Selenium end-to-end tests against the web front end
+  # ════════════════════════════════════════════════════════════════════
+  selenium-tests:
+    name: "Selenium E2E (Web)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Setup Node ${{ env.NODE_VERSION }}"
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: "Setup Chrome"
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+          install-chromedriver: true
+
+      - name: "Install root dependencies"
+        run: npm install --no-audit --no-fund
+
+      - name: "Install server dependencies"
+        run: npm --prefix server install --no-audit --no-fund
+
+      - name: "Install Selenium test dependencies"
+        working-directory: selenium-tests
+        run: npm install --no-audit --no-fund
+
+      - name: "Start the API and the web app"
+        run: |
+          node server/src/index.js &
+          npx vite --host 127.0.0.1 --port 8080 &
+          echo "Waiting for both servers..."
+          for i in $(seq 1 60); do
+            API=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4500/api/health || echo 000)
+            WEB=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/ || echo 000)
+            if [ "$API" = "200" ] && [ "$WEB" = "200" ]; then
+              echo "API and web are up."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Servers did not come up in time."
+          exit 1
+
+      - name: "Run the Selenium suite"
+        working-directory: selenium-tests
+        env:
+          BASE_URL: http://127.0.0.1:8080
+        run: npm test
+
+      - name: "Upload the Selenium Excel report"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-test-report
+          path: selenium-tests/reports/Selenium_Login_Report.xlsx
+          retention-days: 30
+          if-no-files-found: warn
+
+  # ════════════════════════════════════════════════════════════════════
+  # JOB 3 — Baseline load test: 100 virtual users
+  # ════════════════════════════════════════════════════════════════════
+  load-tests:
+    name: "Load Tests (100 VUs)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Setup Node ${{ env.NODE_VERSION }}"
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: "Install server dependencies"
+        run: npm --prefix server install --no-audit --no-fund
+
+      - name: "Install load test dependencies"
+        working-directory: load-tests
+        run: npm install --no-audit --no-fund
+
+      - name: "Start the API"
+        run: |
+          node server/src/index.js &
+          for i in $(seq 1 45); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4500/api/health || echo 000)
+            if [ "$STATUS" = "200" ]; then echo "API is up."; exit 0; fi
+            sleep 2
+          done
+          echo "The API did not come up in time."
+          exit 1
+
+      - name: "Run the baseline load test"
+        working-directory: load-tests
+        env:
+          TARGET_URL: http://127.0.0.1:4500
+          DURATION: "60"
+          CONNECTIONS: "100"
+          SOAK_DURATION: "60"
+        run: npm test
+
+      - name: "Upload the load test Excel report"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-test-report
+          path: load-tests/reports/Load_Test_Report.xlsx
+          retention-days: 30
+          if-no-files-found: warn
+
+  # ════════════════════════════════════════════════════════════════════
+  # JOB 4 — Security: dependency scanning, secret detection, and DAST
+  # ════════════════════════════════════════════════════════════════════
+  vulnerability-tests:
+    name: "Vulnerability Tests (Security)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Setup Node ${{ env.NODE_VERSION }}"
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: "Install server dependencies"
+        run: npm --prefix server install --no-audit --no-fund
+
+      - name: "Install security test dependencies"
+        working-directory: vulnerability-tests
+        run: npm install --no-audit --no-fund
+
+      # ---- Static analysis and supply chain ----
+
+      - name: "Dependency audit"
+        run: |
+          mkdir -p "Vulnerability Test Results"
+          npm --prefix server audit --json > "Vulnerability Test Results/server-audit.json" 2>&1 || true
+          npm audit --json > "Vulnerability Test Results/web-audit.json" 2>&1 || true
+
+      - name: "Trivy filesystem scan"
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH,MEDIUM
+          skip-dirs: node_modules,mobile/node_modules,selenium-tests/node_modules,load-tests/node_modules,vulnerability-tests/node_modules
+
+      - name: "Gitleaks secret detection"
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ---- Dynamic testing against a running server ----
+
+      - name: "Start the API"
+        run: |
+          node server/src/index.js &
+          for i in $(seq 1 45); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4500/api/health || echo 000)
+            if [ "$STATUS" = "200" ]; then echo "API is up."; exit 0; fi
+            sleep 2
+          done
+          echo "The API did not come up in time."
+          exit 1
+
+      - name: "Run the security assessment"
+        working-directory: vulnerability-tests
+        env:
+          TARGET_URL: http://127.0.0.1:4500
+        run: npm test
+
+      - name: "Build the dependency report"
+        if: always()
+        run: node .github/scripts/dependency-report.cjs
+
+      - name: "Upload the security Excel report"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnerability-test-report
+          path: vulnerability-tests/reports/Vulnerability_Report.xlsx
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: "Upload the full security review"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-review-documents
+          path: |
+            Vulnerability Test Results/
+            trivy-results.sarif
+          retention-days: 30
+          if-no-files-found: warn
+
+  # ════════════════════════════════════════════════════════════════════
+  # JOB 5 — Appium end-to-end tests on an Android emulator
+  # ════════════════════════════════════════════════════════════════════
+  appium-tests:
+    name: "Appium E2E (Mobile)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Setup Node ${{ env.NODE_VERSION }}"
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: "Setup Java 17"
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: "Enable KVM for the emulator"
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: "Install mobile dependencies"
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+
+      - name: "Install server dependencies"
+        run: npm --prefix server install --no-audit --no-fund
+
+      - name: "Install Appium test dependencies"
+        working-directory: appium-tests
+        run: npm install --no-audit --no-fund
+
+      - name: "Build the debug APK"
+        working-directory: mobile
+        run: |
+          npx expo prebuild --platform android --no-install
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: "Install Appium and the UiAutomator2 driver"
+        run: |
+          npm install -g appium@2
+          appium driver install uiautomator2
+
+      - name: "Start the API"
+        run: |
+          node server/src/index.js &
+          for i in $(seq 1 45); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4500/api/health || echo 000)
+            if [ "$STATUS" = "200" ]; then echo "API is up."; exit 0; fi
+            sleep 2
+          done
+          exit 1
+
+      - name: "Run the Appium suite on an emulator"
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            appium --log-level error > appium.log 2>&1 &
+            for i in $(seq 1 30); do
+              if curl -s http://127.0.0.1:4723/status > /dev/null; then echo "Appium is up."; break; fi
+              sleep 2
+            done
+            cd appium-tests
+            APP_PATH="$GITHUB_WORKSPACE/mobile/android/app/build/outputs/apk/debug/app-debug.apk" \
+            API_URL="http://10.0.2.2:4500" \
+            PLATFORM_VER="14" \
+            npm test
+
+      - name: "Upload the Appium Excel report"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appium-test-report
+          path: appium-tests/reports/Appium_Test_Report.xlsx
+          retention-days: 30
+          if-no-files-found: warn
+
+  # ════════════════════════════════════════════════════════════════════
+  # JOB 6 — One artifact with every Excel report in it
+  # ════════════════════════════════════════════════════════════════════
+  all-reports:
+    name: "Bundle All Excel Reports"
+    runs-on: ubuntu-latest
+    needs: [functional-tests, selenium-tests, load-tests, vulnerability-tests, appium-tests]
+    if: always()
+
+    steps:
+      - name: "Download every report"
+        uses: actions/download-artifact@v4
+        with:
+          path: all-reports
+
+      - name: "List what arrived"
+        run: |
+          echo "## SKILL LINK — Test Reports" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Suite | Report | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "| :--- | :--- | :--- |" >> $GITHUB_STEP_SUMMARY
+          check() {
+            if find all-reports -name "$2" | grep -q .; then
+              echo "| $1 | \`$2\` | Generated |" >> $GITHUB_STEP_SUMMARY
+            else
+              echo "| $1 | \`$2\` | Missing |" >> $GITHUB_STEP_SUMMARY
+            fi
+          }
+          check "Functional (API)" "Functional_Test_Report.xlsx"
+          check "Selenium E2E (Web)" "Selenium_Login_Report.xlsx"
+          check "Load (100 VUs)" "Load_Test_Report.xlsx"
+          check "Vulnerability (Security)" "Vulnerability_Report.xlsx"
+          check "Appium E2E (Mobile)" "Appium_Test_Report.xlsx"
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Download them all from **\`All_SKILL_LINK_Excel_Reports\`** under Artifacts." >> $GITHUB_STEP_SUMMARY
+          find all-reports -type f | sort
+
+      - name: "Upload the bundle"
+        uses: actions/upload-artifact@v4
+        with:
+          name: All_SKILL_LINK_Excel_Reports
+          path: all-reports/
+          retention-days: 30
+          if-no-files-found: warn

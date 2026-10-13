@@ -41,6 +41,7 @@ vi.mock("../../server/src/realtime.js", () => ({
 
 const { default: authRoutes } = await import("../../server/src/routes/auth.js");
 const { attachUser, hashPassword } = await import("../../server/src/auth.js");
+const { resetRateLimits } = await import("../../server/src/security.js");
 
 function makeUser(over: Record<string, any> = {}) {
   return {
@@ -70,6 +71,10 @@ function app() {
 beforeEach(() => {
   db.users = [];
   db.otps = [];
+  // The sign-in limiter keeps its counters for the life of the process, so a
+  // suite with more than twenty signups would start seeing 429 rather than the
+  // behaviour it is actually asserting.
+  resetRateLimits();
 });
 
 describe("GET /auth/accounts", () => {

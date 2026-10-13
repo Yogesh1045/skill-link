@@ -25,6 +25,7 @@ vi.mock("../../server/src/realtime.js", () => realtimeStub());
 
 const { default: authRoutes } = await import("../../server/src/routes/auth.js");
 const { attachUser, hashPassword, createSession } = await import("../../server/src/auth.js");
+const { resetRateLimits } = await import("../../server/src/security.js");
 
 const app = () => mount(attachUser, { "/auth": authRoutes });
 
@@ -36,6 +37,9 @@ function passwordUser(over: Record<string, any> = {}) {
 beforeEach(() => {
   resetDb(h.db);
   Object.assign(h.db, { meta: emptyDb().meta });
+  // The sign-in limiter is process-wide state; without this, a suite that
+  // signs in more than twenty times starts failing on 429 instead of logic.
+  resetRateLimits();
   delete process.env.GOOGLE_CLIENT_ID;
   delete process.env.SKILLLINK_ADMIN_PHONE;
 });
