@@ -23,6 +23,7 @@
     "socket.io-client": "^4.8.1"
   },
   "devDependencies": {
-    "@babel/core": "^7.25.2"
+    "@babel/core": "^7.25.2",
+    "@expo/ngrok": "^4.1.3"
   }
 }

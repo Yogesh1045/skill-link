@@ -40,7 +40,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: "Typecheck"
-        run: npx tsc -p tsconfig.app.json --noEmit
+        run: npx tsc -p web-frontend/tsconfig.app.json --noEmit
 
       - name: "Run the functional suite"
         run: npx vitest run --reporter=default --reporter=json --outputFile=functional-results.json
@@ -85,7 +85,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: "Install server dependencies"
-        run: npm --prefix server install --no-audit --no-fund
+        run: npm --prefix backend install --no-audit --no-fund
 
       - name: "Install Selenium test dependencies"
         working-directory: selenium-tests
@@ -93,8 +93,8 @@ jobs:
 
       - name: "Start the API and the web app"
         run: |
-          node server/src/index.js &
-          npx vite --host 127.0.0.1 --port 8080 &
+          node backend/src/index.js &
+          npx vite --config web-frontend/vite.config.ts --host 127.0.0.1 --port 8080 &
           echo "Waiting for both servers..."
           for i in $(seq 1 60); do
             API=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4500/api/health || echo 000)
@@ -141,7 +141,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: "Install server dependencies"
-        run: npm --prefix server install --no-audit --no-fund
+        run: npm --prefix backend install --no-audit --no-fund
 
       - name: "Install load test dependencies"
         working-directory: load-tests
@@ -149,7 +149,7 @@ jobs:
 
       - name: "Start the API"
         run: |
-          node server/src/index.js &
+          node backend/src/index.js &
           for i in $(seq 1 45); do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4500/api/health || echo 000)
             if [ "$STATUS" = "200" ]; then echo "API is up."; exit 0; fi
@@ -196,7 +196,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: "Install server dependencies"
-        run: npm --prefix server install --no-audit --no-fund
+        run: npm --prefix backend install --no-audit --no-fund
 
       - name: "Install security test dependencies"
         working-directory: vulnerability-tests
@@ -207,7 +207,7 @@ jobs:
       - name: "Dependency audit"
         run: |
           mkdir -p "Vulnerability Test Results"
-          npm --prefix server audit --json > "Vulnerability Test Results/server-audit.json" 2>&1 || true
+          npm --prefix backend audit --json > "Vulnerability Test Results/server-audit.json" 2>&1 || true
           npm audit --json > "Vulnerability Test Results/web-audit.json" 2>&1 || true
 
       - name: "Trivy filesystem scan"
@@ -219,7 +219,7 @@ jobs:
           format: sarif
           output: trivy-results.sarif
           severity: CRITICAL,HIGH,MEDIUM
-          skip-dirs: node_modules,mobile/node_modules,selenium-tests/node_modules,load-tests/node_modules,vulnerability-tests/node_modules
+          skip-dirs: node_modules,mobile-frontend/node_modules,selenium-tests/node_modules,load-tests/node_modules,vulnerability-tests/node_modules
 
       - name: "Gitleaks secret detection"
         uses: gitleaks/gitleaks-action@v2
@@ -231,7 +231,7 @@ jobs:
 
       - name: "Start the API"
         run: |
-          node server/src/index.js &
+          node backend/src/index.js &
           for i in $(seq 1 45); do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4500/api/health || echo 000)
             if [ "$STATUS" = "200" ]; then echo "API is up."; exit 0; fi
@@ -301,18 +301,18 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: "Install mobile dependencies"
-        working-directory: mobile
+        working-directory: mobile-frontend
         run: npm install --no-audit --no-fund
 
       - name: "Install server dependencies"
-        run: npm --prefix server install --no-audit --no-fund
+        run: npm --prefix backend install --no-audit --no-fund
 
       - name: "Install Appium test dependencies"
         working-directory: appium-tests
         run: npm install --no-audit --no-fund
 
       - name: "Build the debug APK"
-        working-directory: mobile
+        working-directory: mobile-frontend
         run: |
           npx expo prebuild --platform android --no-install
           cd android
@@ -326,7 +326,7 @@ jobs:
 
       - name: "Start the API"
         run: |
-          node server/src/index.js &
+          node backend/src/index.js &
           for i in $(seq 1 45); do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4500/api/health || echo 000)
             if [ "$STATUS" = "200" ]; then echo "API is up."; exit 0; fi
@@ -349,7 +349,7 @@ jobs:
               sleep 2
             done
             cd appium-tests
-            APP_PATH="$GITHUB_WORKSPACE/mobile/android/app/build/outputs/apk/debug/app-debug.apk" \
+            APP_PATH="$GITHUB_WORKSPACE/mobile-frontend/android/app/build/outputs/apk/debug/app-debug.apk" \
             API_URL="http://10.0.2.2:4500" \
             PLATFORM_VER="14" \
             npm test

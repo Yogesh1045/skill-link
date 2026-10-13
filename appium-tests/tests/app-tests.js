@@ -43,7 +43,7 @@ const fs = require("fs");
 
 const APPIUM_URL = new URL(process.env.APPIUM_URL || "http://127.0.0.1:4723");
 const APP_PATH = process.env.APP_PATH
-  || path.join(__dirname, "..", "..", "mobile", "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk");
+  || path.join(__dirname, "..", "..", "mobile-frontend", "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk");
 const DEVICE_NAME = process.env.DEVICE_NAME || "Android Emulator";
 const PLATFORM_VER = process.env.PLATFORM_VER || "14";
 /** 10.0.2.2 is how an Android emulator reaches the host it runs on. */
@@ -724,7 +724,7 @@ async function run() {
 
   if (!fs.existsSync(APP_PATH)) {
     console.error(`The APK is not at ${APP_PATH}.`);
-    console.error("Build it first:  cd mobile && npx expo prebuild --platform android && cd android && ./gradlew assembleDebug\n");
+    console.error("Build it first:  cd mobile-frontend && npx expo prebuild --platform android && cd android && ./gradlew assembleDebug\n");
     process.exitCode = 1;
     return;
   }

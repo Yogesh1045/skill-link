@@ -1,8 +1,18 @@
+import path from "path";
 import type { Config } from "tailwindcss";
 
 export default {
   darkMode: ["class"],
-  content: ["./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
+  /**
+   * Resolved against this file rather than the working directory. Tailwind
+   * expands these globs from wherever the build was started, and the build is
+   * started at the repository root — so a relative "./src" would look in the
+   * wrong place and silently produce a stylesheet with no classes in it.
+   */
+  content: [
+    path.join(__dirname, "index.html"),
+    path.join(__dirname, "src/**/*.{ts,tsx}"),
+  ],
   prefix: "",
   theme: {
     container: {

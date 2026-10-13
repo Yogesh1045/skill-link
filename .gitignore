@@ -26,11 +26,11 @@ dist-ssr
 # Local secrets
 .env
 .env.local
-server/.env
+backend/.env
 
 # Runtime data — real accounts, Aadhaar, licence uploads, live session tokens.
 # This is a local database, not source. It must never leave the laptop.
-server/data/
+backend/data/
 
 # Test run output that is regenerated on every run
 functional-results.json

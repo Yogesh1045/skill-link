@@ -21,11 +21,11 @@ const h = vi.hoisted(() => {
   return { db };
 });
 
-vi.mock("../../server/src/store.js", () => storeApi(h.db));
-vi.mock("../../server/src/realtime.js", () => realtimeStub());
+vi.mock("../../backend/src/store.js", () => storeApi(h.db));
+vi.mock("../../backend/src/realtime.js", () => realtimeStub());
 
-const { default: taskRoutes } = await import("../../server/src/routes/tasks.js");
-const { attachUser } = await import("../../server/src/auth.js");
+const { default: taskRoutes } = await import("../../backend/src/routes/tasks.js");
+const { attachUser } = await import("../../backend/src/auth.js");
 
 const app = () => mount(attachUser, { "/tasks": taskRoutes });
 

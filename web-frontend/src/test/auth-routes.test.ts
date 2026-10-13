@@ -14,7 +14,7 @@ import request from "supertest";
 /** The in-memory stand-in for the on-disk database. Rebuilt per test. */
 const db: any = { users: [], otps: [] };
 
-vi.mock("../../server/src/store.js", () => ({
+vi.mock("../../../backend/src/store.js", () => ({
   db,
   DATA_DIR: "/tmp/skilllink-test",
   UPLOAD_DIR: "/tmp/skilllink-test/uploads",
@@ -32,16 +32,16 @@ vi.mock("../../server/src/store.js", () => ({
 }));
 
 // Sockets are irrelevant to these routes and need a live server to exist.
-vi.mock("../../server/src/realtime.js", () => ({
+vi.mock("../../../backend/src/realtime.js", () => ({
   toUser: vi.fn(),
   toEveryone: vi.fn(),
   attachRealtime: vi.fn(),
   onlineCount: () => 0,
 }));
 
-const { default: authRoutes } = await import("../../server/src/routes/auth.js");
-const { attachUser, hashPassword } = await import("../../server/src/auth.js");
-const { resetRateLimits } = await import("../../server/src/security.js");
+const { default: authRoutes } = await import("../../../backend/src/routes/auth.js");
+const { attachUser, hashPassword } = await import("../../../backend/src/auth.js");
+const { resetRateLimits } = await import("../../../backend/src/security.js");
 
 function makeUser(over: Record<string, any> = {}) {
   return {

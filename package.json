@@ -1,22 +1,26 @@
 {
-  "name": "vite_react_shadcn_ts",
+  "name": "skill-link",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "start": "concurrently -n web,server -c cyan,magenta \"vite\" \"node server/src/index.js\"",
-    "dev": "concurrently -n web,server -c cyan,magenta \"vite\" \"node --watch server/src/index.js\"",
-    "web": "vite",
-    "server": "node server/src/index.js",
-    "setup": "npm install && npm --prefix server install",
-    "serve": "vite build && node server/src/index.js",
-    "check:otp": "node server/src/check-delivery.js",
-    "build": "vite build",
-    "build:dev": "vite build --mode development",
-    "lint": "eslint .",
-    "preview": "vite preview",
+    "start": "concurrently -n web,server -c cyan,magenta \"vite --config web-frontend/vite.config.ts\" \"node backend/src/index.js\"",
+    "dev": "concurrently -n web,server -c cyan,magenta \"vite --config web-frontend/vite.config.ts\" \"node --watch backend/src/index.js\"",
+    "web": "vite --config web-frontend/vite.config.ts",
+    "server": "node backend/src/index.js",
+    "setup": "npm install && npm --prefix backend install",
+    "serve": "npm run build && node backend/src/index.js",
+    "check:otp": "node backend/src/check-delivery.js",
+    "build": "vite build --config web-frontend/vite.config.ts",
+    "build:dev": "vite build --config web-frontend/vite.config.ts --mode development",
+    "lint": "eslint web-frontend",
+    "preview": "vite preview --config web-frontend/vite.config.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "npm --prefix selenium-tests test",
+    "test:load": "npm --prefix load-tests test",
+    "test:security": "npm --prefix vulnerability-tests test",
+    "test:mobile": "npm --prefix appium-tests test"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -90,7 +94,6 @@
     "express": "^5.2.1",
     "globals": "^15.15.0",
     "jsdom": "^20.0.3",
-    "lovable-tagger": "^1.1.13",
     "multer": "^2.2.0",
     "nodemailer": "^9.0.5",
     "postcss": "^8.5.6",
@@ -100,5 +103,6 @@
     "typescript-eslint": "^8.38.0",
     "vite": "^5.4.19",
     "vitest": "^3.2.4"
-  }
+  },
+  "description": "SKILL LINK \u2014 a hyperlocal task marketplace: web app, mobile app and server."
 }

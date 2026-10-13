@@ -20,12 +20,12 @@ const h = vi.hoisted(() => {
   return { db };
 });
 
-vi.mock("../../server/src/store.js", () => storeApi(h.db));
-vi.mock("../../server/src/realtime.js", () => realtimeStub());
+vi.mock("../../backend/src/store.js", () => storeApi(h.db));
+vi.mock("../../backend/src/realtime.js", () => realtimeStub());
 
-const { default: authRoutes } = await import("../../server/src/routes/auth.js");
-const { attachUser, hashPassword, createSession } = await import("../../server/src/auth.js");
-const { resetRateLimits } = await import("../../server/src/security.js");
+const { default: authRoutes } = await import("../../backend/src/routes/auth.js");
+const { attachUser, hashPassword, createSession } = await import("../../backend/src/auth.js");
+const { resetRateLimits } = await import("../../backend/src/security.js");
 
 const app = () => mount(attachUser, { "/auth": authRoutes });
 

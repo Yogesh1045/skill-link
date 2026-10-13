@@ -7,8 +7,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.{test,spec}.{ts,tsx}", "tests/**/*.spec.ts"],
+    setupFiles: ["./web-frontend/src/test/setup.ts"],
+    include: ["web-frontend/src/**/*.{test,spec}.{ts,tsx}", "tests/**/*.spec.ts"],
     /**
      * The suites under tests/ drive the Express app through supertest and have
      * no DOM at all; each declares `@vitest-environment node` at the top, which
@@ -17,6 +17,6 @@ export default defineConfig({
     testTimeout: 30000,
   },
   resolve: {
-    alias: { "@": path.resolve(__dirname, "./src") },
+    alias: { "@": path.resolve(__dirname, "./web-frontend/src") },
   },
 });

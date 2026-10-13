@@ -11,7 +11,7 @@ const ROOT = path.join(__dirname, "..", "..");
 const RESULTS_DIR = path.join(ROOT, "Vulnerability Test Results");
 
 const SOURCES = [
-  { label: "Server (server/package.json)", file: "server-audit.json" },
+  { label: "Server (backend/package.json)", file: "server-audit.json" },
   { label: "Web app (package.json)", file: "web-audit.json" },
 ];
 

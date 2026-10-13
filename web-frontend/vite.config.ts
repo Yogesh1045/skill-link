@@ -1,7 +1,6 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -20,10 +19,23 @@ export default defineConfig(({ mode }) => {
   const SERVER = env.VITE_API_URL || "http://localhost:4500";
 
   return {
+    /**
+     * The app lives in this folder, not at the repository root. Passing
+     * --config does not move Vite's root, so it is set explicitly here —
+     * otherwise index.html is looked for one level up and the build fails.
+     */
+    root: __dirname,
     server: {
       host: "::",
       port: 8080,
       hmr: { overlay: false },
+      /**
+       * Vite refuses requests whose Host header it does not recognise, which
+       * is right for a dev server but blocks every tunnel — the phone arrives
+       * as `something.loca.lt`, not `localhost`. These are the hostnames used
+       * to put the app on a real phone when the Wi-Fi isolates clients.
+       */
+      allowedHosts: [".loca.lt", ".ngrok-free.app", ".ngrok.io", ".exp.direct", ".trycloudflare.com"],
       /**
        * Everything reachable on one address.
        *
@@ -39,7 +51,16 @@ export default defineConfig(({ mode }) => {
         "/socket.io": { target: SERVER, changeOrigin: true, ws: true },
       },
     },
-    plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+    /**
+     * The built site goes to /dist at the repository root, not inside this
+     * folder: the server serves it from there (backend/src/index.js), so the
+     * two have to agree on one location.
+     */
+    build: {
+      outDir: path.resolve(__dirname, "..", "dist"),
+      emptyOutDir: true,
+    },
+    plugins: [react()],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
