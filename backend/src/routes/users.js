@@ -5,6 +5,10 @@ import { id, now, distanceKm, RADIUS_KM, clamp } from "../util.js";
 import { privateUser, publicUser, canAcceptTasks, ledger, notify } from "../model.js";
 import { upload, fileUrl, describeFile } from "../uploads.js";
 import { toUser } from "../realtime.js";
+import {
+  paymentConfig, paymentMode, isDummy, createOrder,
+  verifyPaymentSignature, simulatePayment, TEST_CARDS,
+} from "../razorpay.js";
 
 const router = Router();
 
@@ -69,14 +73,145 @@ router.get("/me/wallet", requireAuth, (req, res) => {
 });
 
 /**
- * Simulated top-up. A real build swaps this for a gateway callback; the rest of
- * the escrow flow already behaves correctly against the ledger.
+ * Simulated top-up, kept for the dummy gateway's own use and for tests.
+ *
+ * The Razorpay flow below is the real path. This one credits the wallet with
+ * no payment behind it at all, so it refuses to run once real keys are
+ * configured — otherwise a live deployment would ship an endpoint that mints
+ * money for anyone holding a session.
  */
 router.post("/me/wallet/topup", requireAuth, (req, res) => {
+  if (!isDummy())
+    return res.status(403).json({
+      error: "Direct top-up is off on this server. Pay through the gateway instead.",
+    });
+
   const amount = clamp(Number(req.body?.amount) || 0, 1, 200000);
   if (!amount) return res.status(400).json({ error: "Enter an amount." });
   ledger(req.user.id, { type: "topup", amount, note: "Wallet top-up (simulated)" });
   res.json({ balance: req.user.walletBalance });
+});
+
+/* ------------------------------------------------------------------ */
+/* Razorpay                                                            */
+/* ------------------------------------------------------------------ */
+
+/** What the browser needs to open a checkout. Never includes the key secret. */
+router.get("/me/wallet/payment-config", requireAuth, (_req, res) => {
+  res.json({ ...paymentConfig(), testCards: isDummy() ? TEST_CARDS : [] });
+});
+
+/**
+ * Step one: an order.
+ *
+ * The amount is fixed here and never read back from the browser at
+ * verification time. A client that could name its own amount after paying
+ * would simply pay one rupee and claim ten thousand.
+ */
+router.post("/me/wallet/razorpay/order", requireAuth, async (req, res) => {
+  const amount = clamp(Number(req.body?.amount) || 0, 1, 200000);
+  if (!amount) return res.status(400).json({ error: "Enter an amount." });
+
+  try {
+    const order = await createOrder({
+      amountRupees: amount,
+      receipt: `wallet_${req.user.id}_${Date.now()}`,
+      notes: { userId: req.user.id, purpose: "wallet_topup" },
+    });
+
+    /**
+     * The order is recorded before the browser ever sees it, with the amount
+     * this server decided. Verification reads the amount from here, so the
+     * only number that can reach the ledger is the one we authorised.
+     */
+    insert("payments", {
+      id: order.id,
+      userId: req.user.id,
+      amountRupees: amount,
+      currency: order.currency ?? "INR",
+      status: "created",
+      mode: paymentMode(),
+      paymentId: null,
+      createdAt: now(),
+      capturedAt: null,
+    });
+    save();
+
+    res.json({
+      orderId: order.id,
+      amount: order.amount,
+      amountRupees: amount,
+      currency: order.currency ?? "INR",
+      ...paymentConfig(),
+    });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+/**
+ * Step two: proof of payment.
+ *
+ * Everything that could cost real money is checked here:
+ *
+ *   signature   the payment really came from the gateway
+ *   ownership   the order belongs to the account presenting it
+ *   replay      an order that already paid out cannot pay out twice
+ *   amount      taken from our own record, never from the request
+ */
+router.post("/me/wallet/razorpay/verify", requireAuth, (req, res) => {
+  const {
+    razorpay_order_id: orderId,
+    razorpay_payment_id: paymentId,
+    razorpay_signature: signature,
+  } = req.body ?? {};
+
+  const record = byId("payments", String(orderId ?? ""));
+  if (!record) return res.status(404).json({ error: "No such order." });
+  if (record.userId !== req.user.id)
+    return res.status(403).json({ error: "That order belongs to another account." });
+
+  // Replay. The honest answer is the current balance, not a second credit.
+  if (record.status === "paid")
+    return res.json({ balance: req.user.walletBalance ?? 0, alreadyCredited: true });
+
+  if (!verifyPaymentSignature({ orderId, paymentId, signature })) {
+    record.status = "failed";
+    save();
+    return res.status(400).json({ error: "That payment could not be verified." });
+  }
+
+  record.status = "paid";
+  record.paymentId = String(paymentId);
+  record.capturedAt = now();
+
+  ledger(req.user.id, {
+    type: "topup",
+    amount: record.amountRupees,
+    note: `Wallet top-up via Razorpay${record.mode === "dummy" ? " (test gateway)" : ""}`,
+  });
+  save();
+
+  res.json({ balance: req.user.walletBalance, amount: record.amountRupees, paymentId: record.paymentId });
+});
+
+/**
+ * The dummy gateway's "pay" button.
+ *
+ * Mints a correctly signed payment so the browser can complete the same
+ * verification the real gateway would. Refuses outright once real keys exist.
+ */
+router.post("/me/wallet/razorpay/simulate", requireAuth, (req, res) => {
+  const record = byId("payments", String(req.body?.orderId ?? ""));
+  if (!record) return res.status(404).json({ error: "No such order." });
+  if (record.userId !== req.user.id)
+    return res.status(403).json({ error: "That order belongs to another account." });
+
+  try {
+    res.json(simulatePayment(record.id));
+  } catch (err) {
+    res.status(403).json({ error: err.message });
+  }
 });
 
 router.post("/me/wallet/pay-fine", requireAuth, (req, res) => {

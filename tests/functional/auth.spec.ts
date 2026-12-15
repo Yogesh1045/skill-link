@@ -894,4 +894,50 @@ describe("POST /auth/location", () => {
     const res = await request(app()).post("/auth/location").send({ lat: 12.9, lng: 77.5 });
     expect(res.status).toBe(401);
   });
+
+  /**
+   * Every one of these used to be stored verbatim, and each of them puts the
+   * account somewhere no task will ever be — so the feed goes quiet and stays
+   * quiet, with nothing on screen explaining why.
+   */
+  const impossible: [string, number, number][] = [
+    ["Null Island, the signature of a failed GPS read", 0, 0],
+    ["a latitude past the north pole", 91, 77.5],
+    ["a latitude past the south pole", -91, 77.5],
+    ["a longitude past the date line", 12.9, 181],
+    ["a longitude before the date line", 12.9, -181],
+    ["an infinite latitude", Infinity, 77.5],
+    ["a NaN longitude", 12.9, NaN],
+  ];
+
+  it.each(impossible)("rejects %s", async (_label, lat, lng) => {
+    const user = makeUser({ location: null });
+    h.db.users.push(user);
+    const res = await request(app())
+      .post("/auth/location").set(bearer(sessionFor(user))).send({ lat, lng });
+    expect(res.status).toBe(400);
+  });
+
+  it.each(impossible)("stores nothing when it rejects %s", async (_label, lat, lng) => {
+    const user = makeUser({ location: null });
+    h.db.users.push(user);
+    await request(app()).post("/auth/location").set(bearer(sessionFor(user))).send({ lat, lng });
+    expect(user.location).toBeNull();
+  });
+
+  it("does not overwrite a good location with a bad one", async () => {
+    const user = makeUser({ location: { ...IN_RADIUS } });
+    h.db.users.push(user);
+    await request(app())
+      .post("/auth/location").set(bearer(sessionFor(user))).send({ lat: 0, lng: 0 });
+    expect(user.location.lat).toBe(IN_RADIUS.lat);
+  });
+
+  it("accepts the edges of the map", async () => {
+    const user = makeUser({ location: null });
+    h.db.users.push(user);
+    const res = await request(app())
+      .post("/auth/location").set(bearer(sessionFor(user))).send({ lat: 90, lng: 180 });
+    expect(res.status).toBe(200);
+  });
 });

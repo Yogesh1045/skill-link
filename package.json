@@ -20,7 +20,9 @@
     "test:e2e": "npm --prefix selenium-tests test",
     "test:load": "npm --prefix load-tests test",
     "test:security": "npm --prefix vulnerability-tests test",
-    "test:mobile": "npm --prefix appium-tests test"
+    "test:mobile": "npm --prefix appium-tests test",
+    "app": "start http://localhost:8080",
+    "admin": "start http://localhost:8080/admin"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -83,6 +85,7 @@
     "@types/node": "^22.16.5",
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
+    "@types/supertest": "^7.2.1",
     "@vitejs/plugin-react-swc": "^3.11.0",
     "autoprefixer": "^10.4.21",
     "bcryptjs": "^3.0.3",
@@ -104,5 +107,5 @@
     "vite": "^5.4.19",
     "vitest": "^3.2.4"
   },
-  "description": "SKILL LINK \u2014 a hyperlocal task marketplace: web app, mobile app and server."
+  "description": "SKILL LINK — a hyperlocal task marketplace: web app, mobile app and server."
 }

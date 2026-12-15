@@ -326,7 +326,18 @@ router.post("/:id/applications/:appId/:decision", requireAuth, (req, res) => {
       body: `"${task.title}" went another way.`,
       taskId: task.id,
     });
-    toUser(application.userId, "application:update", { application });
+    /**
+     * `reason` is what lets the apps say something useful instead of silently
+     * refreshing a list. A declined applicant and one who simply lost the task
+     * to somebody faster are in different situations, and the wording should
+     * not be the same.
+     */
+    toUser(application.userId, "application:update", {
+      application,
+      reason: "declined",
+      taskId: task.id,
+      taskTitle: task.title,
+    });
     return res.json({ application });
   }
 
@@ -340,7 +351,18 @@ router.post("/:id/applications/:appId/:decision", requireAuth, (req, res) => {
   // Everyone else who applied learns straight away.
   for (const other of filter("applications", (a) => a.taskId === task.id && a.id !== application.id)) {
     other.status = "closed";
-    toUser(other.userId, "application:update", { application: other });
+    toUser(other.userId, "application:update", {
+      application: other,
+      reason: "assigned_elsewhere",
+      taskId: task.id,
+      taskTitle: task.title,
+    });
+    notify(other.userId, {
+      type: "application_closed",
+      title: "Task already assigned",
+      body: `"${task.title}" has been assigned to someone else.`,
+      taskId: task.id,
+    });
   }
 
   // The two of them get a room to work the status bar out in.

@@ -13,6 +13,9 @@
  * over here.
  */
 
+import crypto from "node:crypto";
+import fs from "node:fs";
+
 /* ------------------------------------------------------------------ */
 /* Response headers                                                    */
 /* ------------------------------------------------------------------ */
@@ -63,6 +66,63 @@ export function securityHeaders(_req, res, next) {
   );
 
   next();
+}
+
+/* ------------------------------------------------------------------ */
+/* The admin console's own policy                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The admin console is a single HTML file with its JavaScript inline, which
+ * the app-wide policy above forbids. Allowing 'unsafe-inline' everywhere to
+ * accommodate one page would throw away the protection for every other page,
+ * so instead the page's own script blocks are hashed and only those hashes are
+ * permitted. Anything injected into the page later has a different hash and is
+ * still refused.
+ *
+ * Hashes are computed from the file and cached against its mtime, so editing
+ * the console during development cannot leave a stale policy behind.
+ */
+let adminCspCache = { mtimeMs: 0, value: null };
+
+export function adminCspFor(filePath) {
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    // The file is missing; the route will 404 anyway, so any policy will do.
+    return "default-src 'self'";
+  }
+
+  if (adminCspCache.value && adminCspCache.mtimeMs === stat.mtimeMs) return adminCspCache.value;
+
+  const html = fs.readFileSync(filePath, "utf8");
+  const hashes = [];
+  for (const [, body] of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+    /**
+     * Normalised to LF first. The file on disk may have CRLF line endings —
+     * git converts them on Windows checkouts — but a browser hashes the script
+     * text after parsing, which uses LF. Hashing the raw bytes produces a
+     * digest that is correct about the file and useless to the browser.
+     */
+    const text = body.replace(/\r\n/g, "\n");
+    hashes.push(`'sha256-${crypto.createHash("sha256").update(text, "utf8").digest("base64")}'`);
+  }
+
+  const value = [
+    "default-src 'self'",
+    `script-src 'self' ${hashes.join(" ")}`.trim(),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "connect-src *",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join("; ");
+
+  adminCspCache = { mtimeMs: stat.mtimeMs, value };
+  return value;
 }
 
 /* ------------------------------------------------------------------ */

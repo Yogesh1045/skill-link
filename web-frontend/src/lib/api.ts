@@ -272,6 +272,53 @@ export const api = {
     wallet: () =>
       get<{ balance: number; finesOwed: number; transactions: WalletTransaction[] }>("/users/me/wallet"),
     topUp: (amount: number) => post<{ balance: number }>("/users/me/wallet/topup", { amount }),
+
+    /* ---- Razorpay ---- */
+
+    /**
+     * What this server is configured for. `useRealCheckout` is false when no
+     * Razorpay keys are set, which is the signal to run the built-in test
+     * gateway instead of loading Razorpay's script.
+     */
+    paymentConfig: () =>
+      get<{
+        provider: string;
+        mode: "dummy" | "test" | "live";
+        enabled: boolean;
+        keyId: string;
+        currency: string;
+        useRealCheckout: boolean;
+        testCards: { number: string; network: string; outcome: string }[];
+      }>("/users/me/wallet/payment-config"),
+
+    createOrder: (amount: number) =>
+      post<{
+        orderId: string;
+        amount: number;
+        amountRupees: number;
+        currency: string;
+        keyId: string;
+        mode: "dummy" | "test" | "live";
+        useRealCheckout: boolean;
+      }>("/users/me/wallet/razorpay/order", { amount }),
+
+    /** Only answers on a server with no real keys. */
+    simulatePayment: (orderId: string) =>
+      post<{
+        razorpay_order_id: string;
+        razorpay_payment_id: string;
+        razorpay_signature: string;
+      }>("/users/me/wallet/razorpay/simulate", { orderId }),
+
+    verifyPayment: (payment: {
+      razorpay_order_id: string;
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+    }) =>
+      post<{ balance: number; amount?: number; paymentId?: string; alreadyCredited?: boolean }>(
+        "/users/me/wallet/razorpay/verify",
+        payment,
+      ),
     payFine: () => post<{ balance: number; finesOwed: number }>("/users/me/wallet/pay-fine"),
 
     notifications: () =>

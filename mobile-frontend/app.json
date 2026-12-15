@@ -53,7 +53,9 @@
     ],
     "extra": {
       "//": "Leave blank to be asked for the server address on first launch.",
-      "apiUrl": ""
+      "apiUrl": "",
+      "mode": "web",
+      "webUrl": ""
     }
   }
 }

@@ -149,6 +149,26 @@ export default function TaskDetail() {
               </div>
             </section>
 
+            {/*
+              Somebody else got it.
+
+              Shown only to a bystander — not the poster, not the person doing
+              the work, both of whom have the status bar below instead. Without
+              this the page looks identical to an open task with the apply
+              button missing, and the reason is left to guesswork.
+            */}
+            {task.acceptorId && !task.isOwner && !task.isAcceptor && (
+              <section className="rounded-2xl border border-border bg-surface-1/50 p-4">
+                <p className="text-sm font-semibold text-foreground">
+                  This task is already assigned to someone else.
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  The poster picked another applicant. Tasks near you are still open —
+                  have a look at the feed.
+                </p>
+              </section>
+            )}
+
             {/* The progress status bar */}
             {task.acceptorId && <StatusBarSection task={task} onChange={after} />}
 

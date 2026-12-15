@@ -16,7 +16,7 @@ import express from "express";
 import cors from "cors";
 
 import { db, UPLOAD_DIR, saveNow } from "./store.js";
-import { securityHeaders } from "./security.js";
+import { securityHeaders, adminCspFor } from "./security.js";
 import { attachUser } from "./auth.js";
 import { attachRealtime, onlineCount } from "./realtime.js";
 import { lanAddresses, RADIUS_KM } from "./util.js";
@@ -84,7 +84,22 @@ app.get("/api/health", (_req, res) => {
  * everything it can do goes through /api/admin, which rejects anyone whose
  * account isn't flagged as an admin.
  */
-app.get(["/admin", "/admin.html"], (_req, res) => res.sendFile(ADMIN_PAGE));
+app.get(["/admin", "/admin.html"], (_req, res) => {
+  /**
+   * The console is one self-contained file with its script inline, and the
+   * app-wide policy allows no inline script — so without this the page is
+   * served, silently blocked, and sits on "Loading…" forever.
+   *
+   * Rather than punching 'unsafe-inline' into the policy for the whole app,
+   * this one route gets its own, built from the SHA-256 of the page's own
+   * script blocks. The browser then runs exactly the code we shipped and
+   * nothing else, so an injected <script> is still refused. The hashes are
+   * read from the file on the way out, so editing the page cannot leave them
+   * stale.
+   */
+  res.setHeader("Content-Security-Policy", adminCspFor(ADMIN_PAGE));
+  res.sendFile(ADMIN_PAGE);
+});
 
 app.use("/api/auth", authRoutes);
 app.use("/api/tasks", taskRoutes);

@@ -12,6 +12,9 @@ import Me, { Profile } from "./src/screens/Me";
 import Freelancers from "./src/screens/Freelancers";
 import Wallet from "./src/screens/Wallet";
 import Settings from "./src/screens/Settings";
+import WebApp from "./src/screens/WebApp";
+import WebMirror from "./src/screens/WebMirror";
+import Constants from "expo-constants";
 import { colors, spacing } from "./src/theme";
 
 /**
@@ -31,6 +34,7 @@ const TABS = [
   { key: "tasks", label: "My tasks", icon: "▤" },
   { key: "people", label: "People", icon: "◐" },
   { key: "chat", label: "Messages", icon: "✉" },
+  { key: "web", label: "Web app", icon: "◈" },
   { key: "me", label: "You", icon: "◍" },
 ];
 
@@ -94,6 +98,8 @@ function Shell() {
           <Freelancers onOpenProfile={openProfile} onOpenChat={openChat} />
         )}
         {tab === "chat" && <Conversations onOpen={openChat} />}
+        {/* The website itself, in a WebView, against the same server. */}
+        {tab === "web" && <WebApp />}
         {tab === "me" && (
           <Me
             onOpenProfile={openProfile}
@@ -156,7 +162,22 @@ function Shell() {
   );
 }
 
+/**
+ * "web" (the default): the phone shows the website itself, live from the
+ * laptop's dev server, so every change to web-frontend/ appears here too.
+ * "native": the separate React Native screens above.
+ * Switch with `extra.mode` in app.json.
+ */
+const MODE = Constants.expoConfig?.extra?.mode ?? "web";
+
 export default function App() {
+  if (MODE !== "native") {
+    return (
+      <SafeAreaProvider>
+        <WebMirror />
+      </SafeAreaProvider>
+    );
+  }
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" backgroundColor={colors.background} />

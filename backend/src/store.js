@@ -33,6 +33,13 @@ const EMPTY = () => ({
   messages: [],
   reports: [],
   transactions: [],
+  /**
+   * Gateway orders, kept separately from the wallet ledger. The ledger records
+   * what the marketplace did with money; this records what a payment gateway
+   * said about it, including orders that were created and never paid. Keeping
+   * them apart is what makes "this order already credited" answerable.
+   */
+  payments: [],
   teams: [],
   reviews: [],
   notifications: [],

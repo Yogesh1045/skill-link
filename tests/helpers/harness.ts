@@ -26,6 +26,7 @@ export interface TestDb {
   messages: any[];
   reports: any[];
   transactions: any[];
+  payments: any[];
   teams: any[];
   reviews: any[];
   notifications: any[];
@@ -44,6 +45,7 @@ export function emptyDb(): TestDb {
     messages: [],
     reports: [],
     transactions: [],
+    payments: [],
     teams: [],
     reviews: [],
     notifications: [],

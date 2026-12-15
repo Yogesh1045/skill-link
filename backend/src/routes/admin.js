@@ -15,7 +15,30 @@ import { onlineCount } from "../realtime.js";
 import { smsEnabled } from "../sms.js";
 
 const router = Router();
-router.use(requireAuth, requireAdmin);
+/**
+ * Whether the console asks who you are.
+ *
+ * Open by default: this is a LAN tool, meant to be reached by typing /admin on
+ * the one laptop running the marketplace, and a sign-in screen in front of it
+ * was friction with little behind it.
+ *
+ * Be clear-eyed about the trade. With this open, anyone who can reach this
+ * server can ban accounts, grant themselves admin, approve verifications, and
+ * read OTP codes and the last four digits of Aadhaar numbers — no credential
+ * required. That is only acceptable while "anyone who can reach this server"
+ * means "someone already on your Wi-Fi". Put this on a public address and set
+ *
+ *     SKILLLINK_ADMIN_AUTH=required
+ *
+ * in server/.env, which restores the old behaviour: a signed-in admin account.
+ */
+const adminAuthRequired = () =>
+  (process.env.SKILLLINK_ADMIN_AUTH ?? "open").toLowerCase() === "required";
+
+router.use((req, res, next) => {
+  if (!adminAuthRequired()) return next();
+  requireAuth(req, res, (err) => (err ? next(err) : requireAdmin(req, res, next)));
+});
 
 /* ------------------------------------------------------------------ */
 /* Overview                                                            */
@@ -98,7 +121,7 @@ router.post("/verifications/:userId/:decision", (req, res) => {
     ...user.verification,
     status: approved ? "approved" : "rejected",
     reviewedAt: now(),
-    reviewedBy: req.user.username,
+    reviewedBy: req.user?.username ?? "admin console",
     adminNote: String(req.body?.note ?? "").trim() || null,
   };
   if (approved) for (const licence of user.verification.licences ?? []) licence.verified = true;
@@ -206,7 +229,7 @@ router.post("/reports/:id/resolve", (req, res) => {
   const accused = byId("users", report.accusedId);
   report.status = "resolved";
   report.resolvedAt = now();
-  report.resolvedBy = req.user.username;
+  report.resolvedBy = req.user?.username ?? "admin console";
 
   if (action === "strike" && accused) {
     const result = applyStrike(accused, {

@@ -560,8 +560,24 @@ router.post("/location", requireAuth, (req, res) => {
     save();
     return res.json({ user: privateUser(req.user) });
   }
-  if (typeof lat !== "number" || typeof lng !== "number")
+  if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng))
     return res.status(400).json({ error: "Location needs numeric lat and lng." });
+
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180)
+    return res.status(400).json({ error: "That location is off the map." });
+
+  /**
+   * Null Island.
+   *
+   * A reading of exactly 0,0 is a point in the Atlantic that nobody has ever
+   * posted a task from. It is what a failed GPS read looks like when something
+   * upstream defaults a missing number to zero, and saving it is worse than
+   * refusing it: the account silently lands thousands of kilometres from every
+   * task and the feed stays empty forever, with nothing on screen to explain
+   * why. Better to reject it and let the app ask again.
+   */
+  if (lat === 0 && lng === 0)
+    return res.status(400).json({ error: "That location didn't come through. Try sharing it again." });
 
   req.user.location = { lat, lng, label: label ?? req.user.location?.label ?? null, updatedAt: now() };
   req.user.shareLocation = true;

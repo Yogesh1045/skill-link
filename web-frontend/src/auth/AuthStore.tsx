@@ -132,6 +132,15 @@ export interface LocationResult {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * Whether GPS can be asked for. A secure context (https or localhost), or the
+ * Expo phone app, which answers navigator.geolocation from the phone's own GPS
+ * even though the page itself is on plain http.
+ */
+const canUseGps = () =>
+  typeof window !== "undefined" &&
+  (window.isSecureContext || Boolean((window as { __skilllinkNativeGps?: boolean }).__skilllinkNativeGps));
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account | null>(null);
   const [step, setStep] = useState<AuthStep>("connecting");
@@ -406,7 +415,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * entry path instead of a permission dialog that will never appear.
    */
   const shareLocation = useCallback(async (): Promise<LocationResult> => {
-    if (!window.isSecureContext || !("geolocation" in navigator)) {
+    if (!canUseGps() || !("geolocation" in navigator)) {
       return {
         ok: false,
         reason: "insecure",
@@ -486,7 +495,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthContextValue = {
     step, account, error, serverReachable, busy,
     isAuthenticated: step === "ready",
-    geolocationBlocked: typeof window !== "undefined" && !window.isSecureContext,
+    geolocationBlocked: typeof window !== "undefined" && !canUseGps(),
     googleClientId, signInWithGoogle,
     login, signup, clearError, useAccountSwitcher,
     listAccounts, signInAs,

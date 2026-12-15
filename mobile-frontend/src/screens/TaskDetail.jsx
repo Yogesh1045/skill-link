@@ -117,6 +117,24 @@ export default function TaskDetail({ taskId, onBack, onOpenChat, onOpenProfile }
         </Card>
       )}
 
+      {/*
+        Somebody else got it. Shown only to a bystander — the poster and the
+        person doing the work both get the status bar below instead. Without
+        this the screen looks like an open task that has simply lost its apply
+        button, and the reason is left to guesswork.
+      */}
+      {task.acceptorId && !task.isOwner && !task.isAcceptor ? (
+        <Card>
+          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
+            Already assigned to someone else
+          </Text>
+          <Muted style={{ marginTop: 6 }}>
+            The poster picked another applicant. Tasks near you are still open — pull
+            down on the feed to refresh.
+          </Muted>
+        </Card>
+      ) : null}
+
       {/* Progress */}
       {task.acceptorId ? <StatusBarSection task={task} onChange={after} /> : null}
 

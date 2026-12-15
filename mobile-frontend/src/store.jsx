@@ -6,6 +6,7 @@
  * within the same second.
  */
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { Alert } from "react-native";
 import * as Location from "expo-location";
 import { api, loadSession, setToken, setHost, getToken, probe, guessHost } from "./api";
 import { connectSocket, disconnectSocket, on } from "./socket";
@@ -158,7 +159,24 @@ export function Provider({ children }) {
       on("task:new", () => debounce("feed", refreshFeed, 500)),
       on("task:removed", () => debounce("feed", refreshFeed, 500)),
       on("application:new", () => debounce("tasks", refreshTasks)),
-      on("application:update", () => debounce("tasks", refreshTasks)),
+      /**
+       * The applicant's side of a poster's decision. Silently refreshing a list
+       * leaves someone who applied with no idea whether they were turned down,
+       * beaten to it, or still waiting — so the reason the server sends is put
+       * in front of them.
+       */
+      on("application:update", (payload) => {
+        debounce("tasks", refreshTasks);
+        debounce("notif", refreshNotifications, 400);
+
+        const task = payload?.taskTitle ? `"${payload.taskTitle}"` : "That task";
+
+        if (payload?.reason === "declined") {
+          Alert.alert("Application declined", `${task} went another way.\n\nYour other applications aren't affected.`);
+        } else if (payload?.reason === "assigned_elsewhere") {
+          Alert.alert("Already assigned", `${task} has been assigned to someone else.`);
+        }
+      }),
       on("conversation:new", () => debounce("chat", refreshChat)),
       on("message:new", () => {
         debounce("chat", refreshChat, 150);

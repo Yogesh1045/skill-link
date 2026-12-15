@@ -22,6 +22,13 @@ function resolveApiOrigin(): string {
   // Served by the Node server itself (production build) — same origin.
   if (port === DEFAULT_SERVER_PORT) return `${protocol}//${hostname}:${port}`;
 
+  /**
+   * Vite dev server: it proxies /api, /uploads and /socket.io to the backend
+   * (web-frontend/vite.config.ts), so stay on the page's own address. A phone
+   * (Expo Go) then only needs one port reachable, and there is no CORS.
+   */
+  if (import.meta.env.DEV) return `${protocol}//${window.location.host}`;
+
   // Vite dev server on 5173, or any other host: the API sits on 4000 of the
   // same machine you loaded the page from.
   return `${protocol}//${hostname}:${DEFAULT_SERVER_PORT}`;

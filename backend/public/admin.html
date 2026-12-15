@@ -434,7 +434,12 @@ async function render() {
         '<div class="brand">' +
           '<div class="logo">⚡</div>' +
           '<div><h1 style="font-size:21px">SKILL LINK Admin</h1>' +
-          '<p class="faint">Signed in as ' + esc(me.name) + " · +91 " + esc(me.phone) + "</p></div>" +
+          '<p class="faint">' +
+            (me
+              ? "Signed in as " + esc(me.name) + (me.phone ? " · +91 " + esc(me.phone) : "")
+              /* Open mode: nobody signed in, so say so rather than name a ghost. */
+              : "Open console · no sign-in required on this network") +
+          "</p></div>" +
         "</div>" +
         '<div class="row">' +
           '<span class="live"><span class="dot on"></span>live</span>' +
@@ -792,18 +797,42 @@ async function renderOtp(panel) {
 /* ---------------------------------------------------------------- */
 
 (async function boot() {
-  if (!token) { renderLogin(); return; }
+  /**
+   * Straight in.
+   *
+   * The server decides whether a credential is needed, not this page — so the
+   * console simply tries to load. If the server is running open (the default
+   * on a LAN) the overview answers and the panel renders with no sign-in at
+   * all. If it has been set to SKILLLINK_ADMIN_AUTH=required, the same request
+   * comes back 401 or 403 and the sign-in screen appears instead.
+   *
+   * Doing it in this order means there is one source of truth about whether
+   * the door is locked, and it is the server.
+   */
   try {
-    const { user } = await call("GET", "/auth/me");
-    if (!user.isAdmin) throw new Error("That account isn't an admin.");
-    me = user;
-    connectLive();
-    render();
+    await call("GET", "/admin/overview");
   } catch (err) {
-    localStorage.removeItem(TOKEN_KEY);
-    token = null;
-    renderLogin(err.status === 401 ? null : err.message);
+    const needsSignIn = /sign in|admin/i.test(err.message || "");
+    if (needsSignIn) {
+      localStorage.removeItem(TOKEN_KEY);
+      token = null;
+      renderLogin();
+      return;
+    }
   }
+
+  // A stored session still names the person, which the header shows.
+  if (token) {
+    try {
+      me = (await call("GET", "/auth/me")).user;
+    } catch {
+      localStorage.removeItem(TOKEN_KEY);
+      token = null;
+    }
+  }
+
+  connectLive();
+  render();
 })();
 </script>
 </body>

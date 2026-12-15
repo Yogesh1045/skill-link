@@ -11,15 +11,16 @@
     "ios": "expo start --ios"
   },
   "dependencies": {
-    "babel-preset-expo": "~57.0.0",
-    "expo": "~57.0.27",
-    "expo-constants": "~57.0.21",
-    "expo-image-picker": "~57.0.20",
-    "expo-location": "~57.0.20",
-    "expo-secure-store": "~57.0.4",
-    "react": "19.2.3",
-    "react-native": "0.86.3",
-    "react-native-safe-area-context": "~5.7.0",
+    "babel-preset-expo": "~58.0.0",
+    "expo": "^58.1.2",
+    "expo-constants": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
+    "expo-location": "~58.0.24",
+    "expo-secure-store": "~58.0.4",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-webview": "14.0.1",
     "socket.io-client": "^4.8.1"
   },
   "devDependencies": {

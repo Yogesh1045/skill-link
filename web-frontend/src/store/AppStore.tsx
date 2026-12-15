@@ -198,7 +198,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const who = payload?.application?.user?.name;
         if (who) toast.info(`${who} applied to your task`);
       }),
-      on("application:update", () => debounce("mine", refreshMyTasks)),
+      /**
+       * The applicant's side of a poster's decision.
+       *
+       * Refreshing the list quietly is not enough: somebody who applied and
+       * then watched nothing happen has no idea whether they were turned down,
+       * beaten to it, or simply still waiting. The server says which it was, so
+       * say it.
+       */
+      on<{ reason?: string; taskTitle?: string }>("application:update", (payload) => {
+        debounce("mine", refreshMyTasks);
+        debounce("feed", refreshFeed, 400);
+        debounce("notif", refreshNotifications, 400);
+
+        const task = payload?.taskTitle ? `"${payload.taskTitle}"` : "That task";
+
+        if (payload?.reason === "declined") {
+          toast.error("Application declined", {
+            description: `${task} went another way. Your other applications aren't affected.`,
+          });
+        } else if (payload?.reason === "assigned_elsewhere") {
+          toast.info("Already assigned", {
+            description: `${task} has been assigned to someone else.`,
+          });
+        }
+      }),
 
       on("conversation:new", () => debounce("chat", refreshConversations)),
       on("message:new", () => {
